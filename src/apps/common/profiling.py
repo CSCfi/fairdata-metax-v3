@@ -240,22 +240,32 @@ class log_queries(ContextDecorator):
         self.wrapper.__exit__(exc_type, exc_value, traceback)
 
 
-@contextmanager
-def log_duration(log=False, label=""):
-    """Log duration of context manager in seconds.
+class log_duration(ContextDecorator):
+    """Log duration of context manager in seconds. Can also be used as a decorator.
 
     Usage example:
 
     >>> with log_duration():
     >>>    time.sleep(1)
-    INFO ...: Duration 1.00 s
+    INFO ...: Duration 1.000 s
     """
 
-    line = _get_line()
-    times = {"start": timezone.now()}
-    yield times
-    times["end"] = timezone.now()
-    times["duration"] = (times["end"] - times["start"]).total_seconds()
-    if label:
-        label = f" ({label})"
-    logger.info(f"{line}{label}: Duration {times['duration']:.2f} s")
+    def __init__(self, label="", log=True):
+        self.label = label
+        self.log = log
+        self.times = {}
+
+    def __enter__(self):
+        self.line = _get_line()
+        self.times["start"] = timezone.now()
+        return self.times
+
+    def __exit__(self, exc_type, exc, tb):
+        self.times["end"] = timezone.now()
+        self.times["duration"] = (self.times["end"] - self.times["start"]).total_seconds()
+
+        label = f" ({self.label})" if self.label else ""
+        if self.log:
+            logger.info(f"{self.line}{label}: Duration {self.times['duration']:.3f} s")
+
+        return False  # don't suppress exceptions
