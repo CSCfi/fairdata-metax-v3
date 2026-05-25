@@ -1,15 +1,14 @@
+import ctypes
 import logging
-from contextlib import contextmanager
-from typing import Optional
 import uuid
+import zlib
+from contextlib import contextmanager
 from enum import Enum
 
-from django.db import connection, transaction, utils, models
 import psycopg.errors
-from rest_framework import exceptions
+from django.db import connection, models, utils
 
 from apps.common.exceptions import ResourceLocked
-
 
 logger = logging.getLogger(__name__)
 
@@ -17,26 +16,36 @@ logger = logging.getLogger(__name__)
 class LockType(Enum):
     sync_dataset = 1
     rems_publish = 2
+    directory_cache = 3
 
 
-def advisory_lock(type: LockType, key: int, block=True) -> bool:
+def advisory_lock(type: LockType, key: int, block=True, shared=False) -> bool:
     """Acquire advisory lock that is released at end of transaction.
 
     If block=True (default), the function blocks until a lock is acquired.
 
+    Locks with shared=True conflict only with locks that have shared=False.
+
+    The key argument should be a 32-bit signed integer.
+
     Advisory locks do not prevent database modifications by themselves
     and need to be enforced on the application level.
     """
-
     # Two 32-bit integer values are required to identify the locked resource.
     with connection.cursor() as cursor:
         if block:
             # Block until lock is free
-            cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", (type.value, key))
+            if shared:
+                cursor.execute("SELECT pg_advisory_xact_lock_shared(%s, %s)", (type.value, key))
+            else:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", (type.value, key))
             return True
 
         # Return True if lock was acquired, False otherwise
-        cursor.execute("SELECT pg_try_advisory_xact_lock(%s, %s)", (type.value, key))
+        if shared:
+            cursor.execute("SELECT pg_try_advisory_xact_lock_shared(%s, %s)", (type.value, key))
+        else:
+            cursor.execute("SELECT pg_try_advisory_xact_lock(%s, %s)", (type.value, key))
         return bool(cursor.fetchone()[0])
 
 
@@ -44,6 +53,12 @@ def get_key_from_uuid(id: uuid.UUID) -> int:
     """Helper to convert a UUID into a 32-bit key usable in advisory_lock."""
     # Use last 4 bytes to get a 32-bit signed int
     return int.from_bytes(id.bytes[-4:], "big", signed=True)
+
+
+def get_key_from_str(string: str) -> int:
+    """Hash string into a 32-bit key usable in advisory_lock"""
+    crc = zlib.crc32(string.encode())
+    return ctypes.c_int32(crc).value  # Convert unsigned -> signed int expected by pg
 
 
 def lock_sync_dataset(id: uuid.UUID, block=True):
@@ -56,6 +71,12 @@ def lock_rems_publish(id: uuid.UUID, block=True):
     """Acquire lock for dataset syncing to REMS until end of transaction."""
     key = get_key_from_uuid(id)
     return advisory_lock(type=LockType.rems_publish, key=key, block=block)
+
+
+def lock_directory_cache(cache_params: str, block=True, shared=False):
+    """Acquire lock for dataset syncing to REMS until end of transaction."""
+    key = get_key_from_str(cache_params)
+    return advisory_lock(type=LockType.directory_cache, key=key, block=block, shared=shared)
 
 
 @contextmanager

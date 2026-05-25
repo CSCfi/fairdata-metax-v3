@@ -10,6 +10,7 @@ from rest_framework import fields, serializers, viewsets
 from rest_framework.response import Response
 
 from apps.common.helpers import cachalot_toggle, deduplicate_list, get_attr_or_item
+from apps.common.locks import lock_directory_cache
 from apps.common.serializers.fields import CommaSeparatedListField, ListValidChoicesField
 from apps.common.views import CommonViewSet
 from apps.core.models.catalog_record.fileset import FileSet
@@ -19,8 +20,8 @@ from apps.files.helpers import (
     remove_query_param,
     replace_query_param,
 )
-from apps.files.models.file import File, FileStorage
 from apps.files.models.directory import Directory, DirectoryCacheEntry
+from apps.files.models.file import File, FileStorage
 from apps.files.permissions import DirectoriesAccessPolicy
 from apps.files.serializers.directory_serializer import (
     DirectoryFileSerializer,
@@ -343,9 +344,16 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
         cache_params = self.get_cache_params(params)
 
         if DirectoryCacheEntry.is_cached(cache_params, timestamp):
+            # Get shared lock for cache entries
+            lock_directory_cache(cache_params, shared=True)
             dirs = self.fetch_directories_from_cache(params)
         else:
-            dirs = self.fetch_directories_from_db(params, timestamp=timestamp)
+            # Get exclusive lock, check again to make sure cache needs to be refreshed
+            lock_directory_cache(cache_params)
+            if DirectoryCacheEntry.is_cached(cache_params, timestamp):
+                dirs = self.fetch_directories_from_cache(params)
+            else:
+                dirs = self.fetch_directories_from_db(params, timestamp=timestamp)
 
         return self.aggregate_subdirs(params, dirs)
 
