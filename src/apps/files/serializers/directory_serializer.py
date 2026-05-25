@@ -60,7 +60,7 @@ class BaseDirectorySerializer(ContextFileStorageMixin, serializers.Serializer):
 
     def get_dataset_metadata(self, obj):
         if "directory_metadata" in self.context:
-            if metadata := self.context["directory_metadata"].get(obj["pathname"]):
+            if metadata := self.context["directory_metadata"].get(obj.pathname):
                 return get_directory_metadata_serializer()(metadata).data
 
     def to_representation(self, instance):
@@ -88,7 +88,7 @@ class SubDirectorySerializer(BaseDirectorySerializer):
     def get_url(self, obj):
         """Get url for browsing directory contents."""
         url = self.context["request"].build_absolute_uri()
-        new_url = replace_query_path(url, obj["pathname"])
+        new_url = replace_query_path(url, obj.pathname)
         return new_url
 
 
@@ -97,10 +97,10 @@ class ParentDirectorySerializer(BaseDirectorySerializer):
 
     def get_parent_url(self, obj):
         """Get url for navigating to parent of current directory."""
-        if obj["pathname"] == "/":
+        if obj.pathname == "/":
             return None
         url = self.context["request"].build_absolute_uri()
-        parent_path = "/".join(obj["pathname"].split("/")[:-2]) + "/"
+        parent_path = "/".join(obj.pathname.split("/")[:-2]) + "/"
         new_url = replace_query_path(url, parent_path)
         return new_url
 

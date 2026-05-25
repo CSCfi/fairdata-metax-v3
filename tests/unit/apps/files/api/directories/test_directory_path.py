@@ -70,6 +70,7 @@ def test_directory_path_nonexisting(admin_client, file_tree_a):
         {
             "pagination": False,
             "path": "/thispathdoesnotexist",
+            "include_parent": False,
             **file_tree_a["params"],
         },
     )

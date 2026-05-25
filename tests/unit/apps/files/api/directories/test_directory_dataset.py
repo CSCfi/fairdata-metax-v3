@@ -153,6 +153,7 @@ def test_directory_dataset_no_files_dataset(admin_client, file_tree_with_dataset
             "dataset": file_tree_with_datasets["dataset_c"].id,
             "pagination": False,
             "path": "/dir",
+            "include_parent": False,
             **file_tree_with_datasets["params"],
         },
     )

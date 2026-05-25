@@ -1,22 +1,18 @@
-# This file is part of the Metax API service
-#
-# Copyright 2017-2022 Ministry of Education and Culture, Finland
-#
-# :author: CSC - IT Center for Science Ltd., Espoo Finland <servicedesk@csc.fi>
-# :license: MIT
+from datetime import datetime
+from operator import attrgetter
+from typing import TYPE_CHECKING, List
 
-from typing import List
-from django.db.models import CharField, Count, F, Max, Min, Sum, Value
-from django.db.models.functions import Concat
+from django.db.models import CharField, Count, F, Max, Min, Sum
+from django.db.models.functions import Cast, Concat
 from drf_yasg.utils import swagger_auto_schema
 from rest_access_policy import AccessViewSetMixin
 from rest_framework import fields, serializers, viewsets
 from rest_framework.response import Response
 
-from apps.common.helpers import cachalot_toggle, get_attr_or_item
-from apps.common.serializers.fields import CommaSeparatedListField
+from apps.common.helpers import cachalot_toggle, deduplicate_list, get_attr_or_item
+from apps.common.serializers.fields import CommaSeparatedListField, ListValidChoicesField
 from apps.common.views import CommonViewSet
-from apps.files.functions import SplitPart
+from apps.core.models.catalog_record.fileset import FileSet
 from apps.files.helpers import (
     get_directory_metadata_model,
     get_file_metadata_model,
@@ -24,6 +20,7 @@ from apps.files.helpers import (
     replace_query_param,
 )
 from apps.files.models.file import File, FileStorage
+from apps.files.models.directory import Directory, DirectoryCacheEntry
 from apps.files.permissions import DirectoriesAccessPolicy
 from apps.files.serializers.directory_serializer import (
     DirectoryFileSerializer,
@@ -31,6 +28,9 @@ from apps.files.serializers.directory_serializer import (
     SubDirectorySerializer,
 )
 from apps.files.serializers.fields import OptionalSlashDirectoryPathField, StorageServiceField
+
+if TYPE_CHECKING:
+    from apps.core.models import Dataset, FileSet
 
 
 class DirectoryCommonQueryParams(serializers.Serializer):
@@ -48,32 +48,41 @@ class DirectoryCommonQueryParams(serializers.Serializer):
     allowed_file_orderings += [f"-{field}" for field in allowed_file_orderings]
 
     allowed_directory_fields = sorted(SubDirectorySerializer().get_fields())
-    allowed_directory_orderings = allowed_directory_fields + [
-        f"-{field}" for field in allowed_directory_fields
+    allowed_directory_orderings = [
+        "created",
+        "modified",
+        "file_count",
+        "name",
+        "pathname",
+        "published_file_count",
+        "size",
     ]
+    allowed_directory_orderings += [f"-{field}" for field in allowed_directory_orderings]
 
     path = OptionalSlashDirectoryPathField(default="/")
     include_parent = fields.BooleanField(default=True)
+
     published = fields.BooleanField(default=None, allow_null=True)
+
     count_published = fields.BooleanField(default=False)
 
     # directory filters (only affect direct children of current directory)
     name = fields.CharField(default=None)
     directory_fields = CommaSeparatedListField(
         default=None,
-        child=serializers.ChoiceField(choices=allowed_directory_fields),
+        child=ListValidChoicesField(choices=allowed_directory_fields),
     )
     directory_ordering = CommaSeparatedListField(
         default=list,
-        child=serializers.ChoiceField(choices=allowed_directory_orderings),
+        child=ListValidChoicesField(choices=allowed_directory_orderings),
     )
     file_fields = CommaSeparatedListField(
         default=None,
-        child=serializers.ChoiceField(choices=allowed_file_fields),
+        child=ListValidChoicesField(choices=allowed_file_fields),
     )
     file_ordering = CommaSeparatedListField(
         default=list,
-        child=serializers.ChoiceField(choices=allowed_file_orderings),
+        child=ListValidChoicesField(choices=allowed_file_orderings),
     )
 
     # pagination
@@ -145,10 +154,8 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
             storage_id=params["storage_id"],
         )
         exclude_args = dict()
-        if dataset := params["dataset"]:
-            from apps.core.models import FileSet
-
-            if fileset := FileSet.objects.filter(dataset=dataset).first():
+        if params["dataset"]:
+            if fileset := self.get_fileset(params):
                 if params["exclude_dataset"]:
                     exclude_args["file_sets"] = fileset
                 elif not params["include_all"]:
@@ -205,48 +212,226 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
             "non_pas_compatible_file",
         )
 
-    def get_directories(self, params):
-        """Get directory and subdirectory data for path.
+    def fetch_directories_from_db(self, params: dict, timestamp) -> list[Directory]:
+        """Get directory data for path from DB.
 
-        The query generates directory information from files as follows:
-        * Get all files that start with path
-        * Determine which subdirectory of path each file is in (=name)
-        * Aggregate files by directory name
-
-        Note: If path contains files directly (not in a subdirectory), it will also be included
-        in the result with directory name=="". Its file_count, size, created and modified
-        values include only the files it contains directly.
+        The query aggregates all the directories that have files,
+        only counting direct children, not files in subdirectories.
         """
-
-        path = params["path"]
-        subdirectory_level = path.count("/") + 1
-        file_filters = {}
-        if params["published"] is not None:
-            file_filters["published__isnull"] = not params["published"]
-
         dirs = (
             self.get_project_files(params)
-            .filter(
-                directory_path__startswith=path,
-            )
             .values(
-                name=SplitPart(
-                    "directory_path",
-                    Value("/"),
-                    subdirectory_level,
-                    output_field=CharField(),
-                )
+                pathname=F("directory_path"),
             )
             .annotate(
                 file_count=Count("*"),
                 published_file_count=Count("published"),
                 size=Sum("size"),
-                created=Min("modified"),
-                modified=Max("modified"),
+                # Keeping datetimes as text can make the query a lot faster
+                created=Cast(Min("modified"), output_field=CharField()),
+                modified=Cast(Max("modified"), output_field=CharField()),
             )
-            .order_by(*params["directory_ordering"], "name")
+            .order_by("-pathname")
         )
-        return dirs
+
+        dirs = [
+            Directory(
+                pathname=d["pathname"],
+                size=d["size"],
+                file_count=d["file_count"],
+                published_file_count=d["published_file_count"],
+                created=d["created"],
+                modified=d["modified"],
+            )
+            for d in dirs
+        ]
+
+        # No matching content, return empty directory
+        # to indicate "no matching files found" in the cache
+        if not dirs:
+            dirs = [Directory(pathname="/")]
+
+        # Pathname is not filtered until after caching so all directories are cached at once
+        cache_params = self.get_cache_params(params)
+        DirectoryCacheEntry.refresh_entries(
+            directories=dirs, params=cache_params, timestamp=timestamp
+        )
+
+        path = params["path"]
+        return [d for d in dirs if d.pathname.startswith(path)]
+
+    def fetch_directories_from_cache(self, params: dict) -> list[Directory]:
+        """Get directory data for path from directory cache."""
+        path = params["path"]
+        dirs = (
+            DirectoryCacheEntry.objects.filter(
+                pathname__startswith=path, params=self.get_cache_params(params)
+            )
+            .values_list(  # Using values_list is faster than returning dicts
+                "pathname",
+                "size",
+                "file_count",
+                "published_file_count",
+                Cast("created", output_field=CharField()),
+                Cast("modified", output_field=CharField()),
+            )
+            .order_by() # Sorted in aggregation
+        )
+        return [
+            Directory(
+                pathname=d[0],
+                size=d[1],
+                file_count=d[2],
+                published_file_count=d[3],
+                created=d[4],
+                modified=d[5],
+            )
+            for d in dirs
+        ]
+
+    def get_cache_params(self, params: dict) -> str:
+        """Return params string for DirectoryIndexEntry.
+
+        The result is used as a cache key and should contain all the
+        parameters that are used for computing the directory cache entries.
+        """
+        effective_params = {
+            "storage": params["storage_id"],
+        }
+        if params["exclude_dataset"]:
+            effective_params["exclude_dataset"] = True
+
+        # For the directory cache, include_all is effectively the same as having no dataset
+        dataset = params["dataset"]
+        if dataset and not params["include_all"]:
+            effective_params["dataset"] = dataset
+        return DirectoryCacheEntry.get_params(effective_params)
+
+    def get_cache_timestamp(self, params: dict) -> datetime:
+        """Return timestamp used for checking cache validity."""
+        storage = self.get_storage(params)
+        fileset = self.get_fileset(params)
+        if params["include_all"] or not fileset:
+            # No dataset files to consider, use storage timestamp
+            return storage.modified
+
+        if params["exclude_dataset"]:
+            # Listing files not in dataset, both timestamps need to be considered
+            return max(storage.modified, fileset.files_modified)
+
+        dataset = fileset.dataset
+        if dataset.state == "draft" or dataset.removed or dataset.deprecated:
+            # Published file count may change, so we need to include storage.modified timestamp
+            return max(storage.modified, fileset.files_modified)
+
+        # Published dataset
+        # - only files in dataset are shown
+        # - all files are published
+        # --> changes to fileset should not affect totals
+        return fileset.files_modified
+
+    def get_directories(self, params: dict) -> list[Directory]:
+        """Get list of directories in current path with aggregated data from all descendants.
+
+        - The first returned item is the parent directory
+        - The remaining items are the direct child directories of the parent, sorted
+        - Uses cached data when available
+        """
+        timestamp = self.get_cache_timestamp(params)
+
+        # Check if cache entries exist with these parameters
+        cache_params = self.get_cache_params(params)
+
+        if DirectoryCacheEntry.is_cached(cache_params, timestamp):
+            dirs = self.fetch_directories_from_cache(params)
+        else:
+            dirs = self.fetch_directories_from_db(params, timestamp=timestamp)
+
+        return self.aggregate_subdirs(params, dirs)
+
+    def aggregate_subdirs(self, params: dict, directories: list[Directory]) -> list:
+        """Aggregate directories.
+
+        Returns current directory and its direct descendants with aggregated totals.
+        - directories are assumed to be within params["path"]
+        - parent, name are assigned to directories
+        - directories are sorted
+        - current directory is always the entry in the returned list and has no parent
+
+        """
+        path = params["path"]
+        pathlen = len(path)
+
+        # Map pathname -> Directory
+        dir_map = {d.pathname: d for d in directories}
+
+        # Find parents, create missing parent directories
+        for d in directories:
+            current = d
+            dir_path = current.pathname
+            while True:
+                pos = dir_path.rfind("/", 0, -1)  # Remove rightmost directory level
+                dir_path = dir_path[: pos + 1]
+                if dir_path in dir_map:
+                    current.parent = dir_map[dir_path]
+                    current = current.parent
+                    break
+                if len(dir_path) < pathlen:
+                    break  # not in path
+                current.parent = Directory(
+                    pathname=dir_path,
+                    name=dir_path[pathlen:-1],
+                    created=current.created,
+                    modified=current.modified,
+                )
+                current = current.parent
+                dir_map[dir_path] = current
+
+        # Get directory matching current path
+        top_parent = dir_map.get(path)
+        if not top_parent:
+            return []
+
+        top_parent.name = top_parent.pathname[:-1].rsplit("/", 1)[-1]
+
+        # Sort using descending pathname, so subdirectories are before parents
+        # and we can accumulate values in one pass
+        dirs_sorted: list[Directory] = sorted(dir_map.values(), reverse=True)
+
+        # Aggregate directories
+        output = []
+        for d in dirs_sorted:
+            if parent := d.parent:
+                # Output includes only direct children of current path
+                if parent is top_parent:
+                    d.name = d.pathname[pathlen:-1]  # Relative path without /
+                    output.append(d)
+
+                parent.file_count += d.file_count
+                parent.published_file_count += d.published_file_count
+                parent.size += d.size
+                if d.created < parent.created:
+                    parent.created = d.created
+                if d.modified > parent.modified:
+                    parent.modified = d.modified
+
+        # Sort output, add top directory as the first directory
+        self.sort_directories(params["directory_ordering"], output)
+        output.insert(0, top_parent)
+        return output
+
+    def sort_directories(self, ordering: list[str], directories: list[Directory]):
+        """Sort directories in-place."""
+        ordering = deduplicate_list(ordering + ["pathname"])
+
+        # Repeatedly sort with each ordering field starting with the least significant field.
+        for field in reversed(ordering):
+            reverse = field.startswith("-")
+            field_name = field[1:] if reverse else field
+            directories.sort(
+                key=attrgetter(field_name),
+                reverse=reverse,
+            )
 
     def paginate(self, params, subdirectories, files):
         """Paginate directories and files together."""
@@ -293,44 +478,51 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
 
     def get_matching_subdirectories(self, params, directories) -> List[dict]:
         """Get subdirectories that match the filters."""
-        # When include_parent is enabled, get_parent_data has already evaluated
-        # the 'directories' queryset so it is more efficient to do the final
-        # filtering here in Python than to add more filtering to the queryset
-        # which would trigger a new query.
-        subdirs = [d for d in directories if d["name"] != ""]  # exclude current dir
+        subdirs = [d for d in directories if d.parent is not None]  # exclude current dir
         if name := params.get("name"):
             lname = name.lower()  # case-insensitive match
-            subdirs = [d for d in subdirs if lname in d["name"].lower()]
+            subdirs = [d for d in subdirs if lname in d.name.lower()]
         if params["published"] is True:
-            subdirs = [d for d in subdirs if d["published_file_count"] > 0]
+            subdirs = [d for d in subdirs if d.published_file_count > 0]
         elif params["published"] is False:
-            subdirs = [d for d in subdirs if d["file_count"] > d["published_file_count"]]
+            subdirs = [d for d in subdirs if d.file_count > d.published_file_count]
         return subdirs
 
-    def get_parent_data(self, params, directories):
-        """Aggregate totals for parent directory."""
-        file_count = sum(d.get("file_count", 0) for d in directories)
-        published_file_count = sum(d.get("published_file_count", 0) for d in directories)
-        size = sum(d.get("size", 0) for d in directories)
-        created = min((d.get("created") for d in directories), default=None)
-        modified = max((d.get("modified") for d in directories), default=None)
-        return {
-            "directory": {
-                "name": params["path"].split("/")[-2],
-                "pathname": params["path"],
-                "file_count": file_count,
-                "published_file_count": published_file_count,
-                "size": size,
-                "created": created,
-                "modified": modified,
-            }
-        }
+    def get_parent_directory(self, params: dict, directories: list[Directory]) -> Directory:
+        """Return parent directory."""
+        try:
+            return next(d for d in directories if d.parent is None)
+        except StopIteration:
+            path = params["path"]
+            return Directory(pathname=path)  # empty dir
 
-    def get_storage(self, params):
+    def get_storage(self, params) -> FileStorage:
         """Return storage project common for all subdirectories and files."""
-        return FileStorage.objects.get(id=params.get("storage_id"))
+        storage_id = params.get("storage_id")
+        if getattr(self, "_storage_id", None) != storage_id:
+            self._storage_id = storage_id
+            self._storage = FileStorage.objects.get(id=storage_id)
+        return self._storage
 
-    def get_dataset_metadata(self, params, matching_subdirs, files):
+    def get_dataset(self, params) -> "Dataset | None":
+        """Return dataset."""
+        from apps.core.models import Dataset
+
+        dataset_id = params["dataset"]
+        if getattr(self, "_dataset_id", "") != dataset_id:
+            self._dataset_id = dataset_id
+            self._dataset = (
+                Dataset.objects.order_by().filter(id=dataset_id).select_related("file_set").first()
+            )
+        return self._dataset
+
+    def get_fileset(self, params) -> "FileSet | None":
+        """Return fileset."""
+        if dataset := self.get_dataset(params):
+            return getattr(dataset, "file_set", None)
+        return None
+
+    def get_dataset_metadata(self, params, matching_subdirs: list[Directory], files):
         """Fetch dataset-specific file/directory metadata as key-value pairs."""
 
         metadata = {}
@@ -343,7 +535,7 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
                 file_metadata = (
                     get_file_metadata_model()
                     .objects.filter(file_set__dataset_id=dataset)
-                    .prefetch_related("file_type")
+                    .prefetch_related("file_type", "use_category")
                     .order_by()
                     .distinct("file_id")
                     .in_bulk([get_attr_or_item(f, "id") for f in files], field_name="file_id")
@@ -354,9 +546,11 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
             if (not directory_fields) or ("dataset_metadata" in directory_fields):
                 # Get directory metadata, directory path as key.
                 pathnames = [params["path"]]
-                pathnames += [d["pathname"] for d in matching_subdirs]
-                directory_metadata_list = get_directory_metadata_model().objects.filter(
-                    file_set__dataset_id=dataset, pathname__in=pathnames
+                pathnames += [d.pathname for d in matching_subdirs]
+                directory_metadata_list = (
+                    get_directory_metadata_model()
+                    .objects.filter(file_set__dataset_id=dataset, pathname__in=pathnames)
+                    .prefetch_related("use_category")
                 )
                 directory_metadata = {d.pathname: d for d in directory_metadata_list}
                 metadata["directory_metadata"] = directory_metadata
@@ -370,16 +564,12 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
             directories = self.get_directories(params)
             parent_data = {}
             if params.get("include_parent"):
-                parent_data = self.get_parent_data(params, directories)
+                parent_data = {"directory": self.get_parent_directory(params, directories)}
 
             # Evaluate all subdirectories into a list so they can be
             # counted and sliced in a single DB query.
             matching_subdirs = self.get_matching_subdirectories(params, directories)
             files = self.get_directory_files(params)
-
-            # Determining pathname here is faster than doing it in the aggregate query
-            for subdir in matching_subdirs:
-                subdir["pathname"] = f'{params["path"]}{subdir["name"]}/'
 
             pagination_data = {}
             if params.get("pagination"):
@@ -396,7 +586,7 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
                 "files": files,
             }
 
-            # all directories and files have same project, pass it through context
+            # all directories and files have the same project, pass it through context
             storage = self.get_storage(params)
             serialized_data = DirectorySerializer(
                 instance,
@@ -414,12 +604,4 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
             if params.get("pagination"):
                 results = {"results": serialized_data}
 
-            # empty results may be due to pagination, remove parent dir if it does not actually exist
-            if (
-                "directory" in results
-                and not serialized_data["directories"]
-                and not serialized_data["files"]
-                and not directories.exists()
-            ):
-                del results["directory"]
             return Response({**pagination_data, **results})
