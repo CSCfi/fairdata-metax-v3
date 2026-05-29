@@ -170,5 +170,6 @@ class Command(BaseCommand):
                     ).update(data_service=other_service)
             for dataset in datasets:
                 dataset.signal_update()
+                dataset.update_index()
 
         self.stdout.write(f"Moved {len(datasets)} datasets to {target.id}.")
