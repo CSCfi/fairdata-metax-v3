@@ -30,6 +30,8 @@ sync_contract = Signal()  # Called when contract is updated
 def handle_fileset_files_changed(sender, instance: FileSet, action, pk_set, **kwargs):
     if instance.skip_files_m2m_changed:  # allow skipping handler
         return
+    instance.files_modified = timezone.now()
+    instance.save()
     if action == "post_add":
         run_task(instance.update_published)
     elif action == "pre_clear":
@@ -48,6 +50,8 @@ def handle_fileset_files_changed(sender, instance: FileSet, action, pk_set, **kw
 def handle_files_deleted(sender, queryset, **kwargs):
     fileset_ids = queryset.values_list("file_sets").order_by().distinct()
     for fileset in FileSet.all_objects.filter(id__in=fileset_ids):
+        fileset.files_modified = timezone.now()
+        fileset.save()
         fileset.deprecate_dataset()
 
 

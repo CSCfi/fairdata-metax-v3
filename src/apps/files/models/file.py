@@ -1,10 +1,3 @@
-# This file is part of the Metax API service
-#
-# Copyright 2017-2023 Ministry of Education and Culture, Finland
-#
-# :author: CSC - IT Center for Science Ltd., Espoo Finland <servicedesk@csc.fi>
-# :license: MIT
-
 import uuid
 from typing import Dict, Optional
 
@@ -251,3 +244,12 @@ class File(SystemCreatorBaseModel, CustomSoftDeletableModel):
                 name="%(app_label)s_%(class)s_no_self_pas_compatible_relation",
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        FileStorage.objects.filter(id=self.storage_id).update(modified=timezone.now())
+
+    def delete(self, using=None, soft=True, *args, **kwargs):
+        ret = super().delete(using, soft, *args, **kwargs)
+        FileStorage.objects.filter(id=self.storage_id).update(modified=timezone.now())
+        return ret

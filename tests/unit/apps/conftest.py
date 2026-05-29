@@ -72,7 +72,7 @@ def deep_file_tree() -> dict:
 
 
 @pytest.fixture
-def dataset_with_files(data_catalog, file_tree, access_type_reference_data):
+def dataset_with_files(data_catalog, file_tree, access_type_reference_data) -> Dataset:
     dataset = factories.DatasetFactory(
         data_catalog=data_catalog,
         persistent_identifier="somepid",

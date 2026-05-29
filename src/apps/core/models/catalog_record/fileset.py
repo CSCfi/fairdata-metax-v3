@@ -41,6 +41,7 @@ class FileSet(AbstractBaseModel):
     storage = models.ForeignKey(FileStorage, related_name="file_sets", on_delete=models.CASCADE)
     dataset = models.OneToOneField(Dataset, related_name="file_set", on_delete=models.CASCADE)
     files = models.ManyToManyField(File, related_name="file_sets")
+    files_modified = models.DateTimeField(default=timezone.now)
 
     # Cache total file count and size in the DB. Cached values are invalidated when
     # when the cache timestamp does not match the storage modification timestamp.
@@ -57,7 +58,7 @@ class FileSet(AbstractBaseModel):
     @property
     def total_files_aggregates(self) -> dict:
         """Return total file count and size from cache, recalculate if needed."""
-        if self.cached_totals_timestamp == self.storage.modified:
+        if self.cached_totals_timestamp == self.files_modified:
             return {
                 "total_files_count": self.cached_total_files_count,
                 "total_files_size": self.cached_total_files_size,
@@ -72,7 +73,7 @@ class FileSet(AbstractBaseModel):
 
         self.cached_total_files_count = aggregates["total_files_count"]
         self.cached_total_files_size = aggregates["total_files_size"]
-        self.cached_totals_timestamp = self.storage.modified
+        self.cached_totals_timestamp = self.files_modified
         models.Model.save(
             self,
             update_fields=[
@@ -156,8 +157,8 @@ class FileSet(AbstractBaseModel):
         ):
             # Current dataset is public, all files should be published
             files_to_publish = queryset.filter(published__isnull=True)
-            files_to_publish.update(published=timezone.now())
-            return
+            if files_to_publish.update(published=timezone.now()):
+                self.storage.save(update_fields=["modified"])
 
         # Current dataset is non-public, so we have to check if files
         # are in any public dataset to find their publication state
@@ -176,13 +177,17 @@ class FileSet(AbstractBaseModel):
         files_to_unpublish = queryset.filter(published__isnull=False).exclude(
             file_sets__in=published_filesets
         )
-        files_to_unpublish.update(published=None)
+        unpublished_count = files_to_unpublish.update(published=None)
 
         # Non-published files that should be marked published
         files_to_publish = queryset.filter(published__isnull=True).filter(
             file_sets__in=published_filesets
         )
-        files_to_publish.update(published=timezone.now())
+        published_count = files_to_publish.update(published=timezone.now())
+
+        # Update storage modified timestamp
+        if unpublished_count or published_count:
+            self.storage.save(update_fields=["modified"])
 
     def deprecate_dataset(self):
         """Files are removed, deprecate dataset if needed."""

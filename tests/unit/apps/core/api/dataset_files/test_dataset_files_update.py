@@ -1052,6 +1052,7 @@ def test_dataset_files_cached_totals(admin_client, deep_file_tree, data_urls):
 
     fileset.cached_total_files_count = 7777  # Set cached value manually
     fileset.save()
+    modified = fileset.files_modified
 
     # Try to add file that already exists. No files are added or removed
     # so the cached value is kept.
@@ -1060,7 +1061,9 @@ def test_dataset_files_cached_totals(admin_client, deep_file_tree, data_urls):
         urls["dataset"], {"fileset": actions}, content_type="application/json"
     )
     assert res.status_code == 200
+
     fileset.refresh_from_db()
+    assert fileset.files_modified == modified
     assert fileset.cached_total_files_count == 7777
 
     # Clear cache timestamp. Accessing total_files_count triggers updating of the cached value.

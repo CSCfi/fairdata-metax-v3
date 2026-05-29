@@ -1,16 +1,10 @@
-# This file is part of the Metax API service
-#
-# Copyright 2017-2023 Ministry of Education and Culture, Finland
-#
-# :author: CSC - IT Center for Science Ltd., Espoo Finland <servicedesk@csc.fi>
-# :license: MIT
-
 import logging
 from typing import Dict
 
 from cachalot.api import cachalot_disabled
 from django.db.models import Model, Q, TextChoices
 from django.db.models.functions import Concat
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
@@ -624,6 +618,8 @@ class FileSetSerializer(StrictSerializer):
 
         # file counts and dataset storage project may have changed, clear cached values
         if file_set.added_files_count > 0 or file_set.removed_files_count > 0:
+            file_set.files_modified = timezone.now()
+            file_set.save(update_fields=["files_modified"])
             file_set.clear_cached_file_properties()
 
         # update dataset-specific metadata
