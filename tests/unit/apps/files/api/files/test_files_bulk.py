@@ -1,3 +1,4 @@
+from django.utils import timezone
 import uuid
 from typing import List
 
@@ -19,6 +20,7 @@ class MockUser:
     """
     Mock non-PAS user
     """
+
     is_superuser = False
     is_authenticated = True
     is_pas_service = False
@@ -471,6 +473,43 @@ def test_files_update_many_change_project_for_existing(ida_client, action_url):
     )
 
 
+def test_files_update_many_change_size_for_published(ida_client, action_url):
+    files = build_files_json([{"exists": True, "size": 1024}])
+    factories.FileStorageFactory(
+        csc_project="another_project",
+        storage_service="ida",
+    )
+    files[0].update(size=12345678)
+
+    res = ida_client.post(action_url("update"), files, content_type="application/json")
+    assert res.status_code == 200
+
+    file = File.objects.get(id=files[0]["id"])
+    file.published = timezone.now()
+    file.save()
+
+    files[0].update(size=333)
+    res = ida_client.post(action_url("update"), files, content_type="application/json")
+    assert res.status_code == 400, res.data
+
+    match_readonly = RegexField("file has been published")
+    assert_nested_subdict(
+        {
+            "success": [],
+            "failed": [
+                {
+                    "object": files[0],
+                    "errors": {
+                        "size": match_readonly,
+                    },
+                }
+            ],
+        },
+        res.json(),
+        check_list_length=True,
+    )
+
+
 def test_files_upsert_many_ok(ida_client, action_url):
     files = build_files_json(
         [
@@ -859,7 +898,9 @@ def test_files_bulk_lock_file(pas_client, action_url):
         select_queryset_for_update(File.objects.using("extra_connection").filter(id=file1["id"]))
 
         # Bulk update involving the locked file should fail
-        res = pas_client.post(action_url("update"), [file1, file2], content_type="application/json")
+        res = pas_client.post(
+            action_url("update"), [file1, file2], content_type="application/json"
+        )
         assert res.status_code == 423, res.data
         assert res.json() == {
             "detail": "One or more files are locked for update by another request."

@@ -44,18 +44,6 @@ def get_or_create_storage(csc_project: str, storage_service: str) -> FileStorage
     return storage
 
 
-class CreateOnlyFieldsMixin:
-    create_only_fields = []
-
-    def update(self, instance, validated_data):
-        for field in self.create_only_fields:
-            if field in validated_data and getattr(instance, field) != validated_data[field]:
-                raise serializers.ValidationError(
-                    {field: "Changing field value after creation is not allowed"}
-                )
-        return super().update(instance, validated_data)
-
-
 class FileCharacteristicsSerializer(CommonModelSerializer, StrictSerializer):
     file_format_version = FileFormatVersion.get_serializer_field(required=False, allow_null=True)
     encoding = serializers.CharField(required=False, allow_null=True)
@@ -125,12 +113,19 @@ class FileCharacteristicsSerializer(CommonModelSerializer, StrictSerializer):
         ]
 
 
-class FileSerializer(CreateOnlyFieldsMixin, CommonNestedModelSerializer):
+class FileSerializer(CommonNestedModelSerializer):
+    # Fields that cannot be changed after creation
     create_only_fields = [
         "pathname",
         "csc_project",
         "storage_service",
         "storage_identifier",
+    ]
+    # Fields that cannot be changed after file has been published
+    immutable_after_publish_fields = [
+        "size",
+        "checksum",
+        "frozen",
     ]
     pas_only_fields = ["pas_compatible_file", "pas_process_running", "is_sensitive"]
 
@@ -253,6 +248,22 @@ class FileSerializer(CreateOnlyFieldsMixin, CommonNestedModelSerializer):
                     {"pas_compatible_file": "File cannot refer to itself."}
                 )
         self.check_pas_field_permissions(instance=None, validated_data=validated_data)
+
+        for field in self.create_only_fields:
+            if field in validated_data and getattr(instance, field) != validated_data[field]:
+                raise serializers.ValidationError(
+                    {field: "Changing field value after creation is not allowed"}
+                )
+
+        if instance.published:
+            for field in self.immutable_after_publish_fields:
+                if field in validated_data and getattr(instance, field) != validated_data[field]:
+                    raise serializers.ValidationError(
+                        {
+                            field: "Changing field value is not allowed for published file"
+                        }
+                    )
+
         return super().update(instance, validated_data)
 
     def validate(self, data):

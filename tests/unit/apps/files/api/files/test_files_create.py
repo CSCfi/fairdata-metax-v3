@@ -1,5 +1,6 @@
 import pytest
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.fields import UUIDField
 from tests.utils import assert_nested_subdict
 
@@ -65,6 +66,23 @@ def test_files_create_and_patch(admin_client, ida_file_json):
     )
     assert res.status_code == 200
     assert res.data["size"] == 123456
+
+
+def test_files_patch_published_size(admin_client, ida_file_json):
+    res = admin_client.post("/v3/files", ida_file_json, content_type="application/json")
+    assert res.status_code == 201
+    assert res.data["size"] == 1024
+
+    file = File.objects.get(id=res.data["id"])
+    file.published = timezone.now()
+    file.save()
+
+    patch_json = {"size": 123456}
+    res = admin_client.patch(
+        f"/v3/files/{res.data['id']}", patch_json, content_type="application/json"
+    )
+    assert res.status_code == 400, res.data
+    assert "is not allowed for published file" in res.data["size"]
 
 
 def test_files_create_missing_identifier(admin_client, ida_file_json):
@@ -223,9 +241,7 @@ def test_file_is_sensitive_touch_forbidden(ida_file_json, admin_client, ida_clie
 
     for value in [True, False]:
         res = ida_client.patch(
-            f"/v3/files/{file_id}",
-            {"is_sensitive": value},
-            content_type="application/json"
+            f"/v3/files/{file_id}", {"is_sensitive": value}, content_type="application/json"
         )
         assert res.status_code == 400
         assert res.data["is_sensitive"] == "Field cannot be changed by non-PAS users"

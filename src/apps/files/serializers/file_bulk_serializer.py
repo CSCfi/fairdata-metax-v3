@@ -432,6 +432,10 @@ class FileBulkSerializer(serializers.ListSerializer):
                     existing_value = {"id": existing_value.id}
                 if value != existing_value:
                     errors[field] = _("Cannot change value after creation")
+            elif instance.published and field in FileSerializer.immutable_after_publish_fields:
+                existing_value = getattr(instance, field, None)
+                if value != existing_value:
+                    errors[field] = _("Cannot change value after file has been published")
             else:
                 setattr(instance, field, value)  # assign new values
         if errors:
