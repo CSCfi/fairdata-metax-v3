@@ -6,6 +6,7 @@ from inspect import currentframe, getframeinfo
 from os import path
 import traceback
 import re
+from typing import ClassVar
 
 from django.conf import settings
 from django.db import connection
@@ -130,6 +131,9 @@ class log_queries(ContextDecorator):
         self.total_elapsed = 0
         self.logged = False  # show total if some queries were logged
 
+    # Flag to prevent recursive logging of queries triggered by logging
+    logging_query: ClassVar[bool] = False
+
     def query_has_sensitive_values(self, sql: str) -> bool:
         """Omit SQL params if they might contain credentials."""
         if "session_key" in sql:
@@ -181,6 +185,13 @@ class log_queries(ContextDecorator):
                 return f" [{rel_path}:{frame.lineno} in {frame.name}]"
         return ""
 
+    @classmethod
+    def log(cls, *args, level: int = logging.INFO, **kwargs):
+        if not cls.logging_query:
+            cls.logging_query = True
+            queries_logger.log(level, *args, **kwargs)
+            cls.logging_query = False
+
     def analyze_query(self, sql: str, params: list, many: bool, context: dict):
         if not sql.startswith("SELECT "):
             return  # Don't analyze updates to avoid duplicating query effects
@@ -199,7 +210,7 @@ class log_queries(ContextDecorator):
                 c._execute(sql, params)
 
             analysis = "\n".join(row[0][:200] for row in c.fetchall())
-            queries_logger.info(f"{label}EXPLAIN ANALYZE:\n{analysis}")
+            self.log(f"{label}EXPLAIN ANALYZE:\n{analysis}")
 
     def __enter__(self):
         def exec(execute, sql: str, params: list, many: bool, context: dict):
@@ -211,7 +222,10 @@ class log_queries(ContextDecorator):
                 elapsed = (datetime.now() - start).total_seconds()
                 errorname = error.__class__.__name__
                 self.logged = True
-                queries_logger.error(f"{label}{errorname} during query ({elapsed:.3f}s): {sql})")
+                self.log(
+                    f"{label}{errorname} during query ({elapsed:.3f}s): {sql})",
+                    level=logging.ERROR,
+                )
                 raise
             elapsed = (datetime.now() - start).total_seconds()
             self.total_count += 1
@@ -220,9 +234,9 @@ class log_queries(ContextDecorator):
                 many_str = "many " if many else ""
                 self.logged = True
                 code_line = self.get_user_code_line()
-                queries_logger.info(
+                self.log(
                     f"{label}Execute SQL {many_str}({elapsed:.3f}s){code_line}: "
-                    f"{self.format_query(sql)}{self.format_params(sql, params)}"
+                    f"{self.format_query(sql)}{self.format_params(sql, params)}",
                 )
                 if self.analyze:
                     self.analyze_query(sql, params, many, context)
@@ -234,9 +248,7 @@ class log_queries(ContextDecorator):
     def __exit__(self, exc_type, exc_value, traceback):
         if self.log_total and (self.logged or (self.total_elapsed > self.slow_total_limit)):
             label = self.format_label()
-            queries_logger.info(
-                f"{label}Total SQL queries: {self.total_count} ({self.total_elapsed:.3f}s)"
-            )
+            self.log(f"{label}Total SQL queries: {self.total_count} ({self.total_elapsed:.3f}s)")
         self.wrapper.__exit__(exc_type, exc_value, traceback)
 
 
