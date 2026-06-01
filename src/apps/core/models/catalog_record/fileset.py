@@ -124,18 +124,19 @@ class FileSet(AbstractBaseModel):
         - Assumes files don't already exist (duplicates will trigger IntegrityError)
         - Does not send m2m_changed signals
         - Does not return the created relation objects
-        - Locally benchmarked to be 6-7 times faster when adding 1400000 files (20 sec vs 2 min)
+        - Around 10x faster with large file counts
 
         Cachalot automatically invalidates the core_fileset_file table
         when running raw SQL insert into the table in Django.
         """
         with connection.cursor() as c:
-            for batch in batched(files_to_add, 30000):
-                c.execute(
-                    "INSERT INTO core_fileset_files (fileset_id, file_id)"
-                    "  SELECT %s, * FROM unnest(%s)",  # unnest converts arrays into table columns
-                    [self.id, list(batch)],
-                )
+            for batch in batched(files_to_add, 100000):
+                sql = "COPY core_fileset_files (fileset_id, file_id) FROM STDIN (FORMAT BINARY)"
+                with c.copy(sql) as copy:
+                    # Types should be explicitly set in binary mode
+                    copy.set_types(["uuid", "uuid"])
+                    for file_id in batch:
+                        copy.write_row((self.id, file_id))
 
     def add_files(self, files_to_add: Iterable[File]):
         """Optimized file addition using list of files, see add_files_by_id for details."""
