@@ -4,7 +4,7 @@ from django.db.models import Count, F, Q, Window
 from django.db.models.functions import RowNumber
 
 from apps.common.helpers import parse_csv_string, single_translation
-from apps.core.models import DataService, DatasetIndexEntry
+from apps.core.models import DatasetIndexEntry
 
 logger = logging.getLogger(__name__)
 
@@ -93,20 +93,23 @@ def aggregate_queryset(queryset, request):
 
         services_by_catalog_label = {}
         service_entries = (
-            DataService.objects.filter(
-                remoteresource__dataset_id__in=dataset_ids,
+            DatasetIndexEntry.objects.filter(
+                key="data_service", datasets__in=dataset_ids, language=language
             )
-            .annotate(dataset_count=Count("remoteresource__dataset_id", distinct=True))
-            .distinct()
-            .select_related("catalog")
+            # Group by service label and catalog label
+            .values("value", catalog_title=F("datasets__data_catalog__title")).annotate(
+                dataset_count=Count("datasets", distinct=True),
+            )
         )
         for service in service_entries:
-            catalog_label = single_translation(service.catalog.title, language)
-            service_label = single_translation(service.pref_label, language)
+            catalog_label = single_translation(service["catalog_title"])
+            service_label = service["value"]
             if not catalog_label or not service_label:
                 continue
             services = services_by_catalog_label.setdefault(catalog_label, [])
-            services.append({"value": {language: service_label}, "count": service.dataset_count})
+            services.append(
+                {"value": {language: service_label}, "count": service["dataset_count"]}
+            )
 
         return services_by_catalog_label
 
