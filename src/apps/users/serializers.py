@@ -33,7 +33,9 @@ class UserInfoSerializer(CommonModelSerializer):
     groups = serializers.SlugRelatedField(slug_field="name", many=True, read_only=True)
 
     def get_dataset_count(self, obj):
-        return obj.metadataprovider_set.count()
+        if hasattr(obj, "metadataprovider_set"):
+            return obj.metadataprovider_set.count()
+        return 0
 
     class Meta:
         model = MetaxUser
@@ -53,6 +55,7 @@ class AuthenticatedUserInfoSerializer(UserInfoSerializer):
 
     available_admin_organizations = serializers.SerializerMethodField()
     default_admin_organization = AdminOrganizationModelSerializer(required=False)
+    is_authenticated = serializers.BooleanField()
 
     def get_metax_csrf_token(self, obj):
         """Return CSRF token.
@@ -68,6 +71,9 @@ class AuthenticatedUserInfoSerializer(UserInfoSerializer):
         return get_token(self.context["request"])
 
     def get_available_admin_organizations(self, obj):
+        if not obj.is_authenticated:
+            return []
+
         available_admin_organizations = cache.get("available_admin_organizations")
         if available_admin_organizations is None:
             available_admin_organizations = AdminOrganizationModelSerializer(
@@ -84,7 +90,10 @@ class AuthenticatedUserInfoSerializer(UserInfoSerializer):
         model = MetaxUser
         cached_fields = ["available_admin_organizations"]
         fields = (
+            "is_authenticated",
             "username",
+            "first_name",
+            "last_name",
             "organization",
             "admin_organizations",
             "default_admin_organization",

@@ -62,9 +62,6 @@ class AuthenticatedUserView(APIView):
     @method_decorator(never_cache)
     def get(self, request):
         """Return user session information."""
-        if not request.user.is_authenticated:
-            raise exceptions.NotAuthenticated()
-
         serializer = AuthenticatedUserInfoSerializer(
             request.user, context={"request": request, "view": self}
         )

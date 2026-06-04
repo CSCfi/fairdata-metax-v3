@@ -81,8 +81,8 @@ def test_sso_user_error(client, user, enable_sso, sso_session_teppo, get_sso_tok
 
 def test_sso_user_not_logged_in(client, user, enable_sso):
     resp = client.get(reverse("user"))
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "Authentication credentials were not provided."
+    assert resp.status_code == 200
+    assert resp.json()["is_authenticated"] == False
 
 
 def user_status_json(user, **kwargs):

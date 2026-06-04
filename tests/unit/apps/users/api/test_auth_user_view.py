@@ -1,5 +1,6 @@
 import pytest
 
+from apps.users.models import AdminOrganization
 from tests.utils import matchers
 
 from apps.users.serializers import AdminOrganizationModelSerializer
@@ -7,13 +8,12 @@ from apps.users.serializers import AdminOrganizationModelSerializer
 pytestmark = [pytest.mark.django_db]
 
 
-def test_auth_user_view(user_client, admin_organizations):
+def test_auth_user_view(user, user_client, admin_organizations):
     userdata = user_client.get("/v3/auth/user").json()
-    default_admin_organization = next(
-        admin_org for admin_org in admin_organizations if admin_org.id == "test_org"
-    )
-
     assert userdata == {
+        "is_authenticated": True,
+        "first_name": "Teppo",
+        "last_name": "Testaaja",
         "username": "test_user",
         "organization": "test_organization",
         "admin_organizations": ["admin.org"],
@@ -25,3 +25,10 @@ def test_auth_user_view(user_client, admin_organizations):
         "metax_csrf_token": matchers.Any(type=str),
         "dataset_count": 0,
     }
+
+
+def test_auth_user_view_anonymous(client):
+    userdata = client.get("/v3/auth/user").json()
+    assert userdata["is_authenticated"] == False
+    userdata.pop("metax_csrf_token")
+    assert all(not value for value in userdata.values())

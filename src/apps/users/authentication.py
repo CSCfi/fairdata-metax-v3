@@ -13,7 +13,6 @@ from rest_framework import authentication, exceptions
 from apps.users.models import AdminOrganization, MetaxUser
 from apps.users.sso_client import SSOClient
 
-
 logger = logging.getLogger(__name__)
 
 
