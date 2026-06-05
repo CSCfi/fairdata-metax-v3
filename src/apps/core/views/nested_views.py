@@ -69,7 +69,7 @@ class DatasetNestedViewSet(CommonModelViewSet):
 
 
 class DatasetNestedOneToOneView(DatasetNestedViewSet):
-    http_method_names = ["get", "put", "patch", "delete", "options"]
+    http_method_names = ["get", "put", "patch", "delete", "options", "head"]
 
     # Enable to make non-write operations return an unsaved object with
     # default values instead of a 404 error when object does not exist.

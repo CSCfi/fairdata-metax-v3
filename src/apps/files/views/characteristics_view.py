@@ -21,7 +21,7 @@ class FileCharacteristicsQueryParamsSerializer(serializers.Serializer):
 
 
 class FileCharacteristicsViewSet(CommonModelViewSet):
-    http_method_names = ["get", "put", "patch", "delete", "options"]
+    http_method_names = ["get", "put", "patch", "delete", "options", "head"]
     access_policy = FileCharacteristicsAccessPolicy
     serializer_class = FileCharacteristicsSerializer
     query_serializers = [{"class": FileCharacteristicsQueryParamsSerializer}]

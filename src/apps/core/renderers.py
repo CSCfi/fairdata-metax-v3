@@ -2,6 +2,7 @@ import json
 import logging
 
 from datacite import schema43
+from django.http import HttpResponse
 from django.utils.translation import gettext as _
 from jsonschema import exceptions as jsonschema_exceptions
 from rest_framework import renderers, serializers
@@ -73,10 +74,22 @@ class DataciteXMLRenderer(renderers.BaseRenderer, Datacitedata):
 
         return datacite_json
 
-    def render(self, data: Dataset, accepted_media_type=None, renderer_context=None):
+    def render(self, data: Dataset | dict | str, accepted_media_type=None, renderer_context=None):
         """
         Render `data` into JSON, returning a bytestring.
         """
+        if not isinstance(data, Dataset):
+            status_code = renderer_context["response"].status_code
+            if status_code >= 300:
+                # Handle redirects and non-ok responses with JSONRenderer
+                json_renderer = renderers.JSONRenderer()
+                return json_renderer.render(
+                    data,
+                    accepted_media_type="application/json",
+                    renderer_context=renderer_context,
+                )
+            raise ValueError("Expected data to be a dataset")  # Returns a 500 error
+
         try:
             if self.strict:
                 self.validate_dataset(data)

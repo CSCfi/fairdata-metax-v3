@@ -12,7 +12,7 @@ from apps.core.views.nested_views import DatasetNestedViewSet
 class DatasetPermissionsViewSet(DatasetNestedViewSet):
     """Dataset permissions."""
 
-    http_method_names = ["get", "options"]
+    http_method_names = ["get", "options", "head"]
     serializer_class = DatasetPermissionsSerializer
     access_policy = DatasetPermissionsAccessPolicy
 
@@ -37,7 +37,7 @@ class DatasetPermissionsViewSet(DatasetNestedViewSet):
 class DatasetPermissionsEditorsViewSet(DatasetNestedViewSet):
     """List of dataset editors."""
 
-    http_method_names = ["get", "post", "delete", "options"]
+    http_method_names = ["get", "post", "delete", "options", "head"]
     serializer_class = DatasetPermissionsUserModelSerializer
     lookup_field = "username"
     access_policy = DatasetPermissionsAccessPolicy

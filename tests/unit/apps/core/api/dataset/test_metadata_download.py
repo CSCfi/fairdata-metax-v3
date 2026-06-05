@@ -365,3 +365,15 @@ def test_dataset_metadata_download_datacite_duplicate_creators(
     # Duplicates have been removed successfully if validation in datacite download is successful.
     res = admin_client.get(f"/v3/datasets/{dataset_id}/metadata-download?format=datacite")
     assert res.status_code == 200, res.data
+
+
+def test_dataset_metadata_download_xml_invalid_request_error(
+    admin_client, dataset_a_json, dataset_a, reference_data, data_catalog
+):
+    assert dataset_a.response.status_code == 201
+    id_ = dataset_a.dataset_id
+    res = admin_client.generic(
+        method="BADMETHOD",
+        path=f"/v3/datasets/{id_}/metadata-download?format=datacite",
+    )
+    assert res.status_code == 405

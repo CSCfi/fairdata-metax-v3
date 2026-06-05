@@ -10,3 +10,4 @@ class CommonRouter(DefaultRouter):
 
         # List route is in self.routes[0]
         self.routes[0].mapping["delete"] = "destroy_list"
+

@@ -47,4 +47,4 @@ class TaskViewSet(CommonReadOnlyModelViewSet):
     filterset_class = TaskFilterSet
     serializer_class = TaskSerializer
     access_policy = TaskAccessPolicy
-    http_method_names = ["get"]
+    http_method_names = ["get", "head"]

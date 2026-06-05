@@ -19,11 +19,11 @@ class OrganizationStatisticsViewSet(viewsets.ModelViewSet):
     serializer_class = OrganizationStatisticsSerializer
     queryset = OrganizationStatistics.objects.all()
     filterset_class = OrganizationStatisticsFilter
-    http_method_names = ["get"]
+    http_method_names = ["get", "head"]
 
 
 class ProjectStatisticsViewSet(CommonModelViewSet):
     serializer_class = ProjectStatisticsSerializer
     queryset = ProjectStatistics.objects.all()
     filterset_class = ProjectStatisticsFilter
-    http_method_names = ["get"]
+    http_method_names = ["get", "head"]

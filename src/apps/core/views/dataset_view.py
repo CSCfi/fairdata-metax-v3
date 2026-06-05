@@ -156,7 +156,7 @@ class DatasetViewSet(CommonModelViewSet):
     ).annotate(is_prefetched=Value(True))
 
     filterset_class = DatasetFilter
-    http_method_names = ["get", "post", "put", "patch", "delete", "options"]
+    http_method_names = ["get", "post", "put", "patch", "delete", "options", "head"]
 
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)

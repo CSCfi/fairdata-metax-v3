@@ -183,7 +183,7 @@ class BaseFileViewSet(CommonModelViewSet):
     serializer_class = FileSerializer
     filterset_class = FileFilterSet
     filter_actions = ["list", "destroy_list"]
-    http_method_names = ["get"]
+    http_method_names = ["get", "head"]
     queryset = File.available_objects
     queryset_include_removed = File.all_objects
     access_policy: FilesAccessPolicy = FilesAccessPolicy
@@ -343,7 +343,7 @@ bulk_response_schemas = {
 
 
 class FileViewSet(BaseFileViewSet):
-    http_method_names = ["get", "post", "patch", "put", "delete"]
+    http_method_names = ["get", "post", "patch", "put", "delete", "head"]
 
     # TODO: Restore files action (=convert removed files to "not removed", should not undeprecate datasets)
 
