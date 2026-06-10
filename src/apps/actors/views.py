@@ -1,3 +1,5 @@
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.db.models import Q, Value
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 from rest_framework import serializers
@@ -60,7 +62,32 @@ class OrganizationViewSet(CommonReadOnlyModelViewSet):
 
     queryset = Organization.available_objects.filter(
         is_reference_data=True,
-    ).prefetch_related("parent", "children", "children__children")
+    ).prefetch_related("parent")
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.query_params.get("expand_children"):
+            queryset = queryset.prefetch_related("children", "children__children")
+        else:
+            # Only ids are required for children, so we can optimize by aggregating
+            # the id values into an array as child_ids attribute.
+            # Use same rules for including children as serializers.get_org_children,
+            # so only deprecated children are returned for deprecated organization.
+            deprecated_match = Q(deprecated__isnull=True, children__deprecated__isnull=True) | Q(
+                deprecated__isnull=False, children__deprecated__isnull=False
+            )
+            # Using aggregation here causes default ordering to be ignored,
+            # so explicit ordering needs to be used.
+            queryset = queryset.order_by("created").annotate(
+                _child_ids=ArrayAgg(
+                    "children__id",
+                    filter=Q(children__is_reference_data=True) & deprecated_match,
+                    order_by="children__created",
+                    default=Value([]),
+                )
+            )
+
+        return queryset
 
     def get_serializer_context(self):
         ctx = super().get_serializer_context()

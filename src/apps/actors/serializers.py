@@ -30,6 +30,9 @@ def get_org_children(context: dict, org: Organization):
             for child in org.children.all()
             if child.is_reference_data and not child.deprecated
         ]
+    if not children:
+        return []
+
     serializer = ChildOrganizationSerializer(instance=children, many=True, context=context)
     return serializer.data
 
@@ -84,6 +87,9 @@ class OrganizationSerializer(CommonModelSerializer):
     homepage = HomePageSerializer(read_only=True)
 
     def get_children(self, obj):
+        # Use prefetched child id values when possible to avoid running serializers for children
+        if hasattr(obj, "_child_ids") and not self.context.get("expand_child_organizations"):
+            return obj._child_ids
         return get_org_children(self.context, obj)
 
     class Meta:

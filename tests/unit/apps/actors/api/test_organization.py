@@ -95,6 +95,13 @@ def test_get_org_list_no_include_suborganizations(organization_tree, client):
     assert resp.status_code == 200
     assert len(resp.data) == 2
 
+    # Check that child ids match and are in the model order
+    orgs = Organization.objects.prefetch_related("children")
+    for org, data in zip(orgs, resp.json()):
+        assert data["id"] == str(org.id)
+        org_child_ids = [str(child.id) for child in org.children.all().order_by()]
+        assert data["children"] == org_child_ids
+
 
 @pytest.mark.django_db
 def test_get_org_list_include_suborganizations(organization_tree, client):
