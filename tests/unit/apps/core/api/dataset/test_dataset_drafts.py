@@ -179,6 +179,8 @@ def test_merge_draft(admin_client, dataset_a_json, dataset_maximal_json, dataset
         "next_draft",
         "created",
         "dataset_versions",
+        "record_created",
+        "record_modified",
     ]:
         draft_data.pop(field)
         published_data.pop(field)

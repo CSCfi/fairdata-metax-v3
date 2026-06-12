@@ -25,7 +25,6 @@ from apps.core.models.preservation import Preservation
 from apps.core.permissions import DatasetAccessPolicy
 from apps.core.views.common_views import DefaultValueOrdering
 
-
 logger = logging.getLogger(__name__)
 serialized_datasets_cache = caches["serialized_datasets"]
 
@@ -180,7 +179,8 @@ class DatasetFilter(filters.FilterSet):
     ordering = DefaultValueOrdering(
         fields=(
             ("created", "created"),
-            ("modified", "modified"),
+            ("modified", "modified"), # User writable
+            ("record_modified", "record_modified"), # Not user writable
             ("preservation__state", "preservation_state"),  # Needed for FDDPS
             ("id", "id"),  # Needed for FDDPS
         ),

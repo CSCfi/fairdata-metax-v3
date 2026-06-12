@@ -397,6 +397,8 @@ def test_dataset_put_maximal_and_minimal(
         "metadata_owner",
         "metadata_repository",
         "modified",
+        "record_created",  # not writable
+        "record_modified",  # not writable
         "state",
         "title",
         "version",
@@ -418,6 +420,9 @@ def test_dataset_patch_maximal_and_minimal(
     )
     assert res.status_code == 200
     minimal_data = res.json()
+
+    # Record_modified should be updated automatically
+    minimal_data.pop("record_modified") > maximal_data.pop("record_modified")
 
     # fields in minimal_json should replace values in maximal, others unchanged
     assert minimal_data == {
@@ -1239,9 +1244,10 @@ def test_extra_version_fields(admin_client, dataset_a_json, reference_data, data
         content_type="application/json",
     )
     assert res.status_code == 200
-    assert res.data["dataset_versions"][0]["preservation"][
-        "reason_description"
-    ] == dataset.preservation.reason_description
+    assert (
+        res.data["dataset_versions"][0]["preservation"]["reason_description"]
+        == dataset.preservation.reason_description
+    )
 
     res = admin_client.get(
         f"/v3/datasets/{dataset.id}",
@@ -1249,4 +1255,4 @@ def test_extra_version_fields(admin_client, dataset_a_json, reference_data, data
         content_type="application/json",
     )
     assert res.status_code == 400
-    assert "not a valid choice" in res.json()["extra_version_fields"]['0'][0]
+    assert "not a valid choice" in res.json()["extra_version_fields"]["0"][0]

@@ -492,6 +492,8 @@ class DatasetSerializer(CommonNestedModelSerializer, SerializerCacheSerializer):
             "metadata_repository",
             "metrics",
             "user_roles",
+            "record_created",
+            "record_modified",
         )
         fields = (
             "id",  # read only
