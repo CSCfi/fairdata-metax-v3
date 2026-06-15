@@ -4,6 +4,7 @@ from rest_framework_nested import routers
 
 from apps.actors.views import OrganizationViewSet
 from apps.core import views as core_views
+from apps.download.views import DownloadAuthorizeView, DownloadStatusView
 from apps.files.views import DirectoryViewSet, FileCharacteristicsViewSet, FileViewSet
 from apps.refdata.models import reference_data_models
 from apps.refdata.views import get_viewset_for_model
@@ -71,11 +72,19 @@ for model in reference_data_models:
 # REMS app
 router.register(r"rems/applications", REMSApplicationsViewSet, basename="rems-applications")
 
+# # Download app
+
+urlpatterns = [
+    path("download/authorize", DownloadAuthorizeView.as_view()),
+    path("download/status", DownloadStatusView.as_view()),
+]
+
+
 # Users list
 if settings.ENABLE_USERS_VIEW:
     router.register(r"users", UserViewSet, basename="users")
 
-urlpatterns = [
+urlpatterns += [
     # Custom patterns
     re_path(
         r"^datasets/(?P<dataset_pk>[^/.]+)/preservation$",

@@ -25,6 +25,7 @@ base_settings = [
     "components/cache.py",
     "components/tasks.py",
     "components/rems.py",
+    "components/download.py",
     "environments/{0}.py".format(ENV),
     optional("local.py"),  # Local settings, not committed to git
 ]

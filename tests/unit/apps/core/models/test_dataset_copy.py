@@ -189,6 +189,7 @@ def test_dataset_copied_fields():
         "dataset.rems_resources",
         "dataset.sync_status",
         "dataset.index_entries",
+        "dataset.download_shares",
     }
 
 
@@ -270,6 +271,7 @@ def test_dataset_draft_merge_fields():
         "custom_rems_licenses",
         "dataset_versions",
         "dataset_versions_order",
+        "download_shares",
         "draft_of",
         "draft_revision",
         "id",

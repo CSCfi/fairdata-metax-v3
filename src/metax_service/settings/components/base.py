@@ -112,6 +112,7 @@ LOCAL_APPS = [
     "router.apps.RouterConfig",
     "cache.apps.CacheConfig",
     "rems.apps.REMSConfig",
+    "download.apps.DownloadConfig",
 ]
 
 INSTALLED_APPS = LOCAL_APPS + DEFAULT_APPS + THIRD_PARTY_APPS

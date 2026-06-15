@@ -1134,6 +1134,10 @@ def tweaked_settings(settings):
     settings.FILE_LOCK_TIMEOUT = 0
     settings.METAX_EMAIL_SENDER = "test-sender@fairdata.fi"
 
+    settings.DOWNLOAD_ENABLED = True
+    settings.DOWNLOAD_HOST = "https://download-test"
+    settings.DOWNLOAD_SECRET = "DOWNLOAD_SECRET"
+
 
 @pytest.fixture
 def v2_integration_settings(settings):

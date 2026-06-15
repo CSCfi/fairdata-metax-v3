@@ -8,6 +8,8 @@ from django.utils.module_loading import import_string
 from rest_framework import status
 from rest_framework.exceptions import APIException
 
+from apps.common.exceptions import ServiceUnavailableError
+
 _logger = logging.getLogger(__name__)
 
 
@@ -155,10 +157,6 @@ class _PIDMSClient:
             raise ServiceUnavailableError
 
 
-class ServiceUnavailableError(APIException):
-    status_code = 503
-    default_detail = "Service temporarily unavailable, try again later."
-    default_code = "service_unavailable"
 
 
 class PIDMSClient:
