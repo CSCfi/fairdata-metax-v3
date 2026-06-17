@@ -31,5 +31,6 @@ from .permissions_serializer import (
 from .preservation_serializers import PreservationModelSerializer
 from .project_serializer import ProjectModelSerializer
 from .provenance_serializers import ProvenanceModelSerializer
+from .schema_extension_serializer import SchemaExtensionSerializer
 from .statistics_serializers import OrganizationStatisticsSerializer, ProjectStatisticsSerializer
 from .dataset_user_roles import DatasetUserRolesSerializer

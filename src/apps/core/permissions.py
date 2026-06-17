@@ -310,3 +310,25 @@ class TaskAccessPolicy(BaseAccessPolicy):
     statements = [
         {"action": "*", "principal": "admin", "effect": "allow"},
     ]
+
+class SchemaExtensionAccessPolicy(BaseAccessPolicy):
+    """
+    Access policy for SchemaExtension resource.
+
+    Rules:
+    - Anyone can list and retrieve
+    - Only admins can create, update, delete
+    """
+
+    statements = [
+        {
+            "action": ["list", "retrieve"],
+            "principal": "*",
+            "effect": "allow",
+        },
+        {
+            "action": ["create", "update", "partial_update", "destroy"],
+            "principal": "admin",
+            "effect": "allow",
+        },
+    ] + BaseAccessPolicy.statements

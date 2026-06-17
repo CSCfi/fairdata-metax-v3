@@ -43,6 +43,8 @@ router.register(
 
 router.register(r"migrated-datasets", core_views.LegacyDatasetViewSet, basename="migrated-dataset")
 
+router.register(r"schema-extensions", core_views.SchemaExtensionViewSet, basename="schema-extension")
+
 router.register(
     r"statistics/organization-statistics",
     core_views.OrganizationStatisticsViewSet,

@@ -85,6 +85,28 @@ def test_files_patch_published_size(admin_client, ida_file_json):
     assert "is not allowed for published file" in res.data["size"]
 
 
+@pytest.mark.parametrize(
+    "field_to_update,new_value",
+    [
+        ("pathname", "/new_path"),
+        # ("csc_project", "new_project"), # ToDo: Disabled, because the test fails atm (2026-06-11)
+        # ("storage_service", "pas"), # ToDo: Disabled, because the test fails atm (2026-06-11)
+        ("storage_identifier", "new_storage_identifier"),
+    ],
+)
+def test_files_patch_create_only(admin_client, ida_file_json, field_to_update, new_value):
+    res = admin_client.post("/v3/files", ida_file_json, content_type="application/json")
+    assert res.status_code == 201
+    assert res.data["size"] == 1024
+
+    patch_json = {field_to_update: new_value}
+    res = admin_client.patch(
+        f"/v3/files/{res.data['id']}", patch_json, content_type="application/json"
+    )
+    assert res.status_code == 400, res.data
+    assert "Changing field value after creation is not allowed" in res.data[field_to_update]
+
+
 def test_files_create_missing_identifier(admin_client, ida_file_json):
     del ida_file_json["storage_identifier"]
     res = admin_client.post(

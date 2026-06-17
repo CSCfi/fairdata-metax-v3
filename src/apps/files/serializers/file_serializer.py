@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from apps.common.helpers import get_attr_or_item, omit_empty
+from apps.common.mixins import CreateOnlyFieldsMixin
 from apps.common.serializers.fields import ChecksumField, ListValidChoicesField
 from apps.common.serializers.serializers import (
     CommonModelSerializer,
@@ -113,7 +114,7 @@ class FileCharacteristicsSerializer(CommonModelSerializer, StrictSerializer):
         ]
 
 
-class FileSerializer(CommonNestedModelSerializer):
+class FileSerializer(CommonNestedModelSerializer, CreateOnlyFieldsMixin):
     # Fields that cannot be changed after creation
     create_only_fields = [
         "pathname",
@@ -249,11 +250,7 @@ class FileSerializer(CommonNestedModelSerializer):
                 )
         self.check_pas_field_permissions(instance=None, validated_data=validated_data)
 
-        for field in self.create_only_fields:
-            if field in validated_data and getattr(instance, field) != validated_data[field]:
-                raise serializers.ValidationError(
-                    {field: "Changing field value after creation is not allowed"}
-                )
+        CreateOnlyFieldsMixin.check_create_only_fields(self, instance, validated_data=validated_data)
 
         if instance.published:
             for field in self.immutable_after_publish_fields:
