@@ -113,6 +113,7 @@ LOCAL_APPS = [
     "cache.apps.CacheConfig",
     "rems.apps.REMSConfig",
     "download.apps.DownloadConfig",
+    "ror.apps.RorConfig",
 ]
 
 INSTALLED_APPS = LOCAL_APPS + DEFAULT_APPS + THIRD_PARTY_APPS

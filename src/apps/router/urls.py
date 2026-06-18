@@ -86,6 +86,8 @@ urlpatterns = [
 if settings.ENABLE_USERS_VIEW:
     router.register(r"users", UserViewSet, basename="users")
 
+from apps.ror.urls import urlpatterns as ror_urlpatterns
+
 urlpatterns += [
     # Custom patterns
     re_path(
@@ -109,4 +111,5 @@ urlpatterns += [
     ),
     path("", include(router.urls)),
     path("", include(dataset_router.urls)),
+    *ror_urlpatterns,
 ]

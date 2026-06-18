@@ -65,3 +65,6 @@ local/*
 # Use uv.lock for dependencies, ignore poetry.lock
 poetry.lock
 
+# ROR data dumps
+src/apps/ror/data/
+

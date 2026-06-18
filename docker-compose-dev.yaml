@@ -19,6 +19,9 @@ services:
       ENABLE_DRF_TOKEN_AUTH: "true"
       CSRF_TRUSTED_ORIGINS: https://metax-v3.fd-dev.csc.fi,https://qvain.fd-dev.csc.fi,https://etsin.fd-dev.csc.fi,https://localhost,https://localhost:8002
       METAX_V2_INTEGRATION_ENABLED: "false"
+      ROR_ZENODO_API_BASE: "https://zenodo.org/api"
+      ROR_ZENODO_CONCEPT_RECORD_ID: "6347574"
+      # ROR_ZENODO_ACCESS_TOKEN: ""  # optional, for private Zenodo records
     volumes:
       - .:/code
     stdin_open: True
