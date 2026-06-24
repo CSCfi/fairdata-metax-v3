@@ -739,7 +739,7 @@
     "dataset_versioning_enabled": false,
     "dataset_groups_create": ["smartsmear"],
     "dataset_groups_admin": ["smartsmear"],
-    "publishing_channels": ["default", "etsin", "ttv"],
+    "publishing_channels": ["default", "etsin", "ttv","qvain"],
     "allowed_pid_types": ["DOI"]
   },
   {
