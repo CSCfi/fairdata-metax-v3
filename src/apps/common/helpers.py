@@ -11,7 +11,6 @@ import warnings
 from collections.abc import Hashable
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone as tz
-from itertools import islice
 from textwrap import dedent
 from typing import ContextManager, Dict, Generator, Iterable, List, Optional
 from urllib.parse import SplitResult, parse_qsl, quote, urlencode, urlsplit, urlunsplit

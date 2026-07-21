@@ -20,7 +20,11 @@ class SameOriginCookiesMiddleware:
         E.g. Etsin cross-origin requests have an `Origin` header
         and `Sec-Fetch-Site: "same-site"`.
         """
-        allowed_cookies = {settings.SSO_SESSION_COOKIE, settings.CSRF_COOKIE_NAME}
+        allowed_cookies = {
+            settings.SSO_SESSION_COOKIE,
+            settings.CSRF_COOKIE_NAME,
+            settings.DOWNLOAD_METAX_SESSION_COOKIE,
+        }
         origin = request.headers.get("origin")
         fetch_site = request.headers.get("sec-fetch-site")
         if origin and fetch_site not in {"none", "same-origin"}:

@@ -20,7 +20,7 @@ class ScopeField(serializers.RegexField):
 class AuthorizationBodySerializer(serializers.Serializer):
     dataset_id = serializers.UUIDField()
     scope = ScopeField(
-        required=False, allow_blank=True, help_text="Path to download. Can be directory or file."
+        default="", allow_blank=True, help_text="Path to download. Can be directory or file."
     )
 
 
