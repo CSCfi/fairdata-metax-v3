@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, List
 
 from django.db.models import CharField, Count, F, Max, Min, Sum
 from django.db.models.functions import Cast, Concat
+from django.http import HttpResponse
 from drf_yasg.utils import swagger_auto_schema
 from rest_access_policy import AccessViewSetMixin
 from rest_framework import fields, serializers, viewsets
@@ -567,6 +568,10 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
     @swagger_auto_schema(responses={200: DirectorySerializer})
     def list(self, request, *args, **kwargs):
         """Directory content view."""
+        # Avoid doing actual directory queries for HEAD request
+        if request.method == "HEAD":
+            return HttpResponse("")
+
         params = self.query_params
         with cachalot_toggle(enabled=params["pagination"]):
             directories = self.get_directories(params)

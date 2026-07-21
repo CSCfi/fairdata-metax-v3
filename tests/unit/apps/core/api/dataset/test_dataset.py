@@ -1256,3 +1256,9 @@ def test_extra_version_fields(admin_client, dataset_a_json, reference_data, data
     )
     assert res.status_code == 400
     assert "not a valid choice" in res.json()["extra_version_fields"]["0"][0]
+
+
+def test_list_datasets_head(admin_client, dataset_a, dataset_b):
+    res = admin_client.head(reverse("dataset-list"))
+    assert res.status_code == 200
+    assert res.text is ""

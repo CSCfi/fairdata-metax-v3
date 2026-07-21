@@ -155,3 +155,16 @@ def test_directory_all_file_fields(admin_client, file_tree_b):
     )
     assert res.status_code == 200
     assert set(res.data["files"][0]) == set(fields)
+
+
+def test_directory_head(admin_client, file_tree_b):
+    res = admin_client.head(
+        "/v3/directories",
+        {
+            "include_nulls": True,
+            "pagination": False,
+            **file_tree_b["params"],
+        },
+    )
+    assert res.status_code == 200
+    assert res.text is ""

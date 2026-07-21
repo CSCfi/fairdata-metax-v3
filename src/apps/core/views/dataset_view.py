@@ -277,6 +277,10 @@ class DatasetViewSet(CommonModelViewSet):
         only_published = request.GET.get("state") == Dataset.StateChoices.PUBLISHED
         queryset = self.filter_queryset(self.get_queryset(only_published=only_published))
 
+        # Avoid doing actual dataset queries for HEAD request
+        if request.method == "HEAD":
+            return HttpResponse("")
+
         # Defer prefetching until after pagination is done
         # and we know which datasets are in serialized datasets cache
         prefetches = queryset._prefetch_related_lookups

@@ -425,7 +425,8 @@ def test_files_cursor_pagination_invalid_ordering(admin_client, file_tree_a):
 
 
 def test_is_sensitive_hidden_for_nonpas(
-        admin_client, pas_client, ida_client, user_client, dataset):
+    admin_client, pas_client, ida_client, user_client, dataset
+):
     """
     Test that 'is_sensitive' field is only visible for the PAS service user
     """
@@ -451,3 +452,9 @@ def test_is_sensitive_hidden_for_nonpas(
         data = res.data
         assert len(data["results"]) == 3
         assert all("is_sensitive" not in file for file in data["results"])
+
+
+def test_list_files_head(admin_client, dataset):
+    res = admin_client.head("/v3/files")
+    assert res.status_code == 200
+    assert res.text is ""

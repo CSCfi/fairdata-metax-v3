@@ -14,6 +14,7 @@ from django.contrib.postgres.aggregates import ArrayAgg
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import F, Q, QuerySet, Value
 from django.db.models.functions import Concat
+from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_filters import OrderingFilter, rest_framework as filters
@@ -271,6 +272,11 @@ class BaseFileViewSet(CommonModelViewSet):
     def list(self, request, *args, **kwargs):
         self.enforce_authenticated_or_dataset_id()
         pagination_enabled = self.paginator.pagination_enabled(request)
+
+        # Avoid doing actual file queries for HEAD request
+        if request.method == "HEAD":
+            return HttpResponse("")
+
         with cachalot_toggle(pagination_enabled):
             return super().list(request, *args, **kwargs)
 
