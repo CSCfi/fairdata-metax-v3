@@ -10,7 +10,8 @@ from rest_framework import exceptions
 from apps.common.helpers import format_exception, single_translation
 from apps.common.locks import lock_rems_publish
 from apps.common.tasks import run_task
-from apps.rems.email import send_emails_for_event, Event
+from apps.rems.events import Event
+from apps.rems.email import send_emails_for_event
 from apps.rems.form_builder import REMSFormBuilder, REMSTextField
 from apps.rems.models import (
     EntityType,
@@ -25,13 +26,16 @@ from apps.rems.models import (
 )
 from apps.rems.rems_session import REMSError, REMSSession
 from apps.rems.types import ApplicationBase, ApplicationCounts, ApplicationLicenseData, LicenseType
+from apps.rems.signals import entitlement_ended
 from apps.users.models import AdminOrganization, MetaxUser
+
 
 if TYPE_CHECKING:
     from apps.core.models import Dataset, DatasetLicense
 
 
 logger = logging.getLogger(__name__)
+
 
 
 class REMSOperation(models.TextChoices):
@@ -1197,6 +1201,7 @@ class REMSService:
         with self.session.as_user(handler.fairdata_username):
             resp = self.session.post("/api/applications/close", json=data)
 
+        entitlement_ended.send(sender=None, application=application, event=Event.CLOSED)
         run_task(send_emails_for_event, application=application, event=Event.CLOSED)
         return resp.json()
 
@@ -1231,5 +1236,6 @@ class REMSService:
             data["comment"] = comment
         resp = self.session.post("/api/applications/close", json=data)
 
+        entitlement_ended.send(sender=None, application=application, event=Event.CLOSED)
         run_task(send_emails_for_event, application=application, event=Event.CLOSED)
         return resp.json()

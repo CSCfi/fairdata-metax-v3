@@ -166,3 +166,9 @@ class AccessRights(AbstractBaseModel):
                         )
                     }
                 )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Store previous values to make it easier to detect when they change
+        self.previous_access_type_id = self.access_type_id
+        self.previous_available = self.available

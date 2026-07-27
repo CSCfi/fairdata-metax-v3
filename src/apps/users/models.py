@@ -100,7 +100,7 @@ class MetaxUser(AbstractUser, CustomSoftDeletableModel):
     )
 
     # Track changes to values in admin_organizations
-    tracker = FieldTracker(fields=["admin_organizations"])
+    tracker = FieldTracker(fields=["admin_organizations", "csc_projects"])
 
     def undelete(self):
         self.removed = None

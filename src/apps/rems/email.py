@@ -1,6 +1,7 @@
+from enum import Enum
 import logging
 from dataclasses import dataclass
-from enum import Enum
+
 
 from django.conf import settings
 
@@ -12,6 +13,7 @@ from apps.common.helpers import (
 )
 from apps.common.mail import send_mail
 from apps.users.models import AdminOrganization
+from apps.rems.events import Event
 
 logger = logging.getLogger()
 
@@ -19,15 +21,6 @@ logger = logging.getLogger()
 class Recipient(Enum):
     APPLICANT = "applicant"
     HANDLER = "handler"
-
-
-class Event(Enum):
-    SUBMITTED = "application.event/submitted"
-    APPROVED = "application.event/approved"
-    REJECTED = "application.event/rejected"
-    RETURNED = "application.event/returned"
-    CLOSED = "application.event/closed"
-    REVOKED = "application.state/revoked"
 
 
 @dataclass
@@ -105,8 +98,7 @@ email_application_event = REMSEmail(
     subject=(
         "Datan käyttöluvan pyyntösi on {event_label_fi} / Your data use request has been {event_label_en}"
     ),
-    body=format_multiline(
-        """
+    body=format_multiline("""
         Hei,
 
         Datan käyttöluvan pyyntösi Fairdata Etsimessä on {event_label_fi}.
@@ -125,8 +117,7 @@ email_application_event = REMSEmail(
         You can view the decision in Etsin via the dataset's "Ask for Access" button.
 
         {link_en}
-        """
-    ),
+        """),
 )
 
 

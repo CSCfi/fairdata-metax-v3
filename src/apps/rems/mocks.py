@@ -1000,9 +1000,13 @@ class MockREMS:
         # Require both resource and user for now in query
         resource_ext_id = request.qs["resource"][0]
         query_user = request.qs["user"][0]
-
+        now = timezone.now().isoformat()
         user_entitlements = self.entities[EntityType.ENTITLEMENT].get(query_user, {})
-        return [e for e in user_entitlements.values() if e["resource"] == resource_ext_id]
+        return [
+            e
+            for e in user_entitlements.values()
+            if e["resource"] == resource_ext_id and (not e.get("end") or e["end"] > now)
+        ]
 
     def get_base_url(self, entity_type: EntityType):
         return f"{settings.REMS_BASE_URL}/api/{entity_type}s"

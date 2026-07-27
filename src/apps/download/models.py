@@ -18,7 +18,9 @@ class Share(TimeStampedModel):
     user = models.ForeignKey(
         MetaxUser, on_delete=models.CASCADE, null=True, blank=True, related_name="download_shares"
     )
-    dataset = models.ForeignKey(Dataset, on_delete=models.CASCADE, related_name="download_shares")
+    dataset = models.ForeignKey(
+        Dataset, on_delete=models.SET_NULL, null=True, blank=True, related_name="download_shares"
+    )
     anonymous_download_session = models.TextField(db_index=True, default="")
     expires = models.DateTimeField()
     revoked = models.DateTimeField(null=True, blank=True)
