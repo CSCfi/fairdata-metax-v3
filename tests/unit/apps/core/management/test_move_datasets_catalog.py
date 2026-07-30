@@ -5,8 +5,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from apps.core import factories
+from apps.core.models.catalog_record.dataset_index import DatasetIndexEntry
 from apps.core.models.catalog_record.related import RemoteResource
-
 
 pytestmark = [pytest.mark.django_db, pytest.mark.management]
 
@@ -74,21 +74,46 @@ def test_move_datasets_catalog_dry_run_validates_only():
 
 
 def test_move_datasets_catalog_moves_all_when_valid():
-    source = factories.DataCatalogFactory(id="urn:source-ok", allow_remote_resources=True)
-    target = factories.DataCatalogFactory(id="urn:target-ok", allow_remote_resources=True)
+    source = factories.DataCatalogFactory(
+        id="urn:source-ok", allow_remote_resources=True, title={"en": "source"}
+    )
+    target = factories.DataCatalogFactory(
+        id="urn:target-ok", allow_remote_resources=True, title={"en": "target"}
+    )
     dataset_1 = factories.PublishedDatasetFactory(data_catalog=source)
     dataset_2 = factories.PublishedDatasetFactory(data_catalog=source)
+    dataset_1.update_index()
+    dataset_2.update_index()
     out = StringIO()
+    err = StringIO()
+
+    # DatasetIndexEntries should have data_catalog "source"
+    for dataset in [dataset_1, dataset_2]:
+        assert list(
+            dataset.index_entries.filter(key="data_catalog", language="en").values_list(
+                "value", flat=True
+            )
+        ) == ["source"]
 
     call_command(
         "move_datasets_catalog",
         datasets=[str(dataset_1.id), str(dataset_2.id)],
         target=target.id,
         stdout=out,
+        stderr=err,
     )
+    assert err.getvalue() == ""
 
     dataset_1.refresh_from_db()
     dataset_2.refresh_from_db()
     assert dataset_1.data_catalog_id == target.id
     assert dataset_2.data_catalog_id == target.id
     assert "Moved 2 datasets" in out.getvalue()
+
+    # DatasetIndexEntries should have data_catalog "target"
+    for dataset in [dataset_1, dataset_2]:
+        assert list(
+            dataset.index_entries.filter(key="data_catalog", language="en").values_list(
+                "value", flat=True
+            )
+        ) == ["target"]

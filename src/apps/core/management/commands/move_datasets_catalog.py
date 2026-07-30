@@ -87,9 +87,10 @@ class Command(BaseCommand):
                     "to the target catalog."
                 )
 
-            if target.id == self.DAAS_CATALOG_ID and remote_resources.filter(
-                data_service__isnull=True
-            ).exists():
+            if (
+                target.id == self.DAAS_CATALOG_ID
+                and remote_resources.filter(data_service__isnull=True).exists()
+            ):
                 other_service = DataService.objects.filter(
                     id="other", catalog_id=self.DAAS_CATALOG_ID
                 ).first()
@@ -133,7 +134,9 @@ class Command(BaseCommand):
             raise CommandError(f"Invalid dataset UUIDs: {', '.join(invalid_ids)}")
 
         datasets_by_id = Dataset.all_objects.select_related("data_catalog").in_bulk(dataset_ids)
-        missing_ids = [str(dataset_id) for dataset_id in dataset_ids if dataset_id not in datasets_by_id]
+        missing_ids = [
+            str(dataset_id) for dataset_id in dataset_ids if dataset_id not in datasets_by_id
+        ]
         if missing_ids:
             raise CommandError(f"Datasets not found: {', '.join(missing_ids)}")
 
@@ -168,6 +171,9 @@ class Command(BaseCommand):
                     RemoteResource.objects.filter(
                         dataset_id__in=dataset_ids, data_service__isnull=True
                     ).update(data_service=other_service)
+
+            # Fetch updated datasets and update dataset index
+            datasets = Dataset.all_objects.filter(id__in=dataset_ids).select_related("data_catalog")
             for dataset in datasets:
                 dataset.signal_update()
                 dataset.update_index()
