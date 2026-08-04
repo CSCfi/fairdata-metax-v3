@@ -4,6 +4,7 @@
 #
 # :author: CSC - IT Center for Science Ltd., Espoo Finland <servicedesk@csc.fi>
 # :license: MIT
+import csv
 import decimal
 import json
 import logging
@@ -15,7 +16,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.core.validators import RegexValidator
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
-from rest_framework.fields import empty, to_choices_dict
+from rest_framework.fields import ValidationError, empty, to_choices_dict
 from rest_framework.utils import html
 
 from apps.common.helpers import InvalidCoordinates, normalize_wkt, parse_csv_string, to_csv_string
@@ -155,7 +156,7 @@ class URLReferencedModelField(serializers.RelatedField):
 
     def __init__(self, child: serializers.ModelSerializer, **kwargs):
         check_child_model_serializer(child)
-        if not kwargs.get("read_only"): # queryset is not allowed when read_only=True
+        if not kwargs.get("read_only"):  # queryset is not allowed when read_only=True
             self.queryset = child.Meta.model.objects.all()
         self.child = child
         # Always allow child to be null. Otherwise both parent and child would require allow_null,
@@ -459,7 +460,11 @@ class CommaSeparatedListField(serializers.ListField):
         return super(serializers.ListField, self).get_value(dictionary)
 
     def to_internal_value(self, data):
-        return super().to_internal_value(parse_csv_string(data))
+        try:
+            return super().to_internal_value(parse_csv_string(data))
+        except csv.Error as e:
+            logger.warning(f"Failed to parse CSV {e}")
+            raise ValidationError("Invalid comma-separated value")
 
     def to_representation(self, data):
         data = super().to_representation(data)

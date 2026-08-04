@@ -665,7 +665,6 @@ def parse_csv_string(string: str) -> list:
     reader = csv.reader([string], delimiter=",", quotechar='"', escapechar="\\")
     return next(reader)
 
-
 def to_csv_string(lst: list) -> str:
     """Convert list to comma-separated string."""
     output = io.StringIO()

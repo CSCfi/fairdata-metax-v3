@@ -167,4 +167,18 @@ def test_directory_head(admin_client, file_tree_b):
         },
     )
     assert res.status_code == 200
-    assert res.text is ""
+    assert res.text == ""
+
+
+def test_directory_invalid_csv_string(admin_client, file_tree_b):
+    res = admin_client.get(
+        "/v3/directories",
+        {
+            "include_nulls": True,
+            "pagination": False,
+            "directory_fields": "thisisnot\ncommaseparated",
+            **file_tree_b["params"],
+        },
+    )
+    assert res.status_code == 400
+    assert res.json() == {"directory_fields": ["Invalid comma-separated value"]}
