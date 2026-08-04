@@ -509,3 +509,9 @@ def test_add_files_characteristics_update_pas_process_running(
         assert res.status_code == 200
     else:
         assert res.status_code == 201
+
+
+def test_characteristics_invalid_file_pk(client):
+    resp = client.get("/v3/files/notauuid/characteristics")
+    assert resp.status_code == 400
+    assert "Must be a valid UUID" in str(resp.data)

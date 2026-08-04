@@ -1,6 +1,7 @@
 import logging
 
 from rest_framework import serializers
+from rest_framework.fields import UUIDField
 from rest_framework.generics import get_object_or_404
 
 from apps.common.views import CommonModelViewSet
@@ -73,7 +74,9 @@ class FileCharacteristicsViewSet(CommonModelViewSet):
     def get_file_instance(self) -> File:
         if instance := getattr(self, "_file_instance", None):
             return instance
-        queryset = File.available_objects.filter(id=self.kwargs["pk"])
+        pk = self.kwargs["pk"]
+        UUIDField().run_validation(pk)
+        queryset = File.available_objects.filter(id=pk)
         queryset = FilesAccessPolicy().scope_queryset(
             self.request, queryset, dataset_id=self.query_params["dataset"]
         )
