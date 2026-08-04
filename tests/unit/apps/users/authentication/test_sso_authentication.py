@@ -90,10 +90,9 @@ def test_sso_authentication_disabled(make_sso_auth_request, sso_session_teppo, s
     assert error == None
 
 
-@pytest.mark.filterwarnings("ignore::jwt.InsecureKeyLengthWarning")
 def test_sso_authentication_missing_secret(make_sso_auth_request, sso_session_teppo, settings):
     settings.SSO_SECRET_KEY = ""
-    user, error = make_sso_auth_request(sso_session_teppo)
+    user, error = make_sso_auth_request(sso_session_teppo, use_wrong_key=True)
     assert error == "invalid_sso_configuration"
 
 

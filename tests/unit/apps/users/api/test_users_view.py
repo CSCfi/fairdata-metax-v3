@@ -33,7 +33,7 @@ def reload_router_urls(settings):
     yield func
 
     # revert changes to settings and reload urls again
-    settings.finalize()
+    settings._finalize()
     func()
 
 

@@ -61,6 +61,7 @@ site/*
 src/metax_service/settings/local.py
 *.local
 local/*
+.lsp
 
 # Use uv.lock for dependencies, ignore poetry.lock
 poetry.lock

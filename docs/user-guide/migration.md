@@ -7,7 +7,7 @@ API version can always be found in the [Swagger documentation](/v3/swagger/).
 
 ## Authentication and authorization
 
-Unlike Metax V1-V2, V3 does not use basic authentication headers. Instead, a bearer token is provided to users and integration customers. More details in [End User Access](./end-user-access.md).
+Unlike Metax V1-V2, V3 does not use basic authentication headers. Instead, a bearer token is provided to users and integration customers. More details in [End User Access](../user-access/).
 
 ## Dataset
 
