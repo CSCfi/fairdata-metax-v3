@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from django.utils import timezone
 import uuid
 from typing import List
@@ -8,6 +10,7 @@ from rest_framework.serializers import DateTimeField, RegexField
 from django.db import transaction
 
 from apps.common.locks import select_queryset_for_update
+from apps.files.models.file_characteristics import FileFormatVersion
 from tests.utils import assert_nested_subdict
 from apps.files import factories
 from apps.files.models import File, FileCharacteristics, FileStorage
@@ -603,6 +606,85 @@ def test_files_upsert_many_unknown_field(ida_client, action_url):
         res.json(),
         check_list_length=True,
     )
+
+
+def test_files_update_characteristics(ida_client, action_url, file_format_reference_data):
+    csv = FileFormatVersion.objects.get(
+        url="http://uri.suomi.fi/codelist/fairdata/file_format_version/code/text_csv"
+    )
+    assert FileCharacteristics.objects.count() == 0
+    files = build_files_json(
+        [
+            {
+                "exists": True,
+                "storage_identifier": "file1",
+                "characteristics": {
+                    "encoding": "UTF-8",
+                    "file_format_version": csv,
+                },
+            },
+            {
+                "exists": True,
+                "storage_identifier": "file2",
+                "characteristics": None,
+            },
+            {
+                "exists": True,
+                "storage_identifier": "file3",
+                "characteristics": {
+                    "encoding": "UTF-8",
+                    "file_format_version": csv,
+                },
+            },
+            {
+                "exists": True,
+                "storage_identifier": "file4",
+                "characteristics": {
+                    "encoding": "UTF-8",
+                    "file_format_version": csv,
+                },
+            },
+            {
+                "exists": True,
+                "storage_identifier": "file5",
+                "characteristics": {
+                    "encoding": "UTF-8",
+                    "file_format_version": csv,
+                },
+            },
+        ]
+    )
+    assert FileCharacteristics.objects.count() == 4
+    characteristics_ids = set(FileCharacteristics.objects.values_list("id", flat=True))
+    files[0]["characteristics"] = None
+    files[1]["characteristics"] = deepcopy(files[2]["characteristics"])
+    files[2]["characteristics"]["encoding"] = "UTF-16"
+    del files[3]["characteristics"]
+    res = ida_client.post(action_url("update"), files, content_type="application/json")
+    assert res.status_code == 200, res.data
+    data = res.json()
+    assert data["failed"] == []
+    files_encoding = [
+        (
+            f["object"]["storage_identifier"],
+            (f["object"].get("characteristics") or {}).get("encoding"),
+        )
+        for f in data["success"]
+    ]
+    assert files_encoding == [
+        ("file1", None),  # Characteristics removed
+        ("file2", "UTF-8"),  # Characteristics added
+        ("file3", "UTF-16"),  # Characteristics updated
+        ("file4", "UTF-8"),  # Characteristics omitted -> unchanged by patch-many
+        ("file5", "UTF-8"),  # Characteristics updated with unchanged value
+    ]
+    # Check that removed characteristics are deleted from DB (count would be 5 otherwise)
+    assert FileCharacteristics.objects.count() == 4
+    new_characteristics_ids = set(FileCharacteristics.objects.values_list("id", flat=True))
+    print(characteristics_ids, new_characteristics_ids)
+    assert len(characteristics_ids - new_characteristics_ids) == 1 # 1 removed
+    assert len(new_characteristics_ids & characteristics_ids) == 3 # 3 existing
+    assert len(new_characteristics_ids - characteristics_ids) == 1 # 1 added
 
 
 def set_removed(file):

@@ -449,6 +449,7 @@ class FileBulkSerializer(serializers.ListSerializer):
 
     def assign_characteristics(self, file: File, characteristics_data: Optional[dict]):
         """Assign characteristics data (not saved yet) to file."""
+        file._old_characteristics_id = file.characteristics_id
         if not characteristics_data:
             file.characteristics = None
             return
@@ -568,7 +569,13 @@ class FileBulkSerializer(serializers.ListSerializer):
         FileStorage.objects.filter(id__in=storages).update(modified=timezone.now())
 
         # Cleanup any orphaned characteristics
-        FileCharacteristics.objects.filter(file__isnull=True).delete()
+        orphanded_characteristics = [
+            f._old_characteristics_id
+            for f in files
+            if getattr(f, "_old_characteristics_id", None)
+            and f._old_characteristics_id != f.characteristics_id
+        ]
+        FileCharacteristics.objects.filter(id__in=orphanded_characteristics).delete()
 
         def file_action(file):
             if file.id in being_created:
