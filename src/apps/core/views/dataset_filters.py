@@ -3,23 +3,25 @@ import operator
 from functools import reduce
 from typing import List
 
+from django.contrib.gis.db.models import GeometryField
 from django.contrib.gis.geos import GEOSGeometry
 from django.contrib.gis.measure import D
 from django.core.cache import caches
 from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models.functions import Cast
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 from django_filters.fields import CSVWidget
 from rest_framework import exceptions
-from rest_framework_gis.filters import GeometryFilter
 from rest_framework.exceptions import ValidationError
+from rest_framework_gis.filters import GeometryFilter
 from watson import search
 
 from apps.common.filters import MultipleCharField, MultipleCharFilter, VerboseChoiceFilter
 from apps.common.helpers import is_valid_uuid
 from apps.core.models.access_rights import REMSApprovalType
 from apps.core.models.catalog_record import Dataset
-from apps.core.models.concepts import AccessType
+from apps.core.models.concepts import AccessType, Spatial
 from apps.core.models.data_catalog import DataCatalog
 from apps.core.models.preservation import Preservation
 from apps.core.permissions import DatasetAccessPolicy
@@ -179,8 +181,8 @@ class DatasetFilter(filters.FilterSet):
     ordering = DefaultValueOrdering(
         fields=(
             ("created", "created"),
-            ("modified", "modified"), # User writable
-            ("record_modified", "record_modified"), # Not user writable
+            ("modified", "modified"),  # User writable
+            ("record_modified", "record_modified"),  # Not user writable
             ("preservation__state", "preservation_state"),  # Needed for FDDPS
             ("id", "id"),  # Needed for FDDPS
         ),
@@ -551,12 +553,28 @@ class DatasetFilter(filters.FilterSet):
 
         if distance and geom:
             queryset = queryset.filter(
-                Q(spatial__geolocations__geometry_2d__distance_lte=(geom, D(m=distance)))
-            ).distinct()
+                Exists(
+                    Spatial.objects.filter(
+                        dataset_id=OuterRef("id"),
+                        geolocations__geometry_2d__distance_lte=(geom, D(m=distance)),
+                    )
+                )
+            )
         elif geom:
+            # Use planar geometry approximation for a significant speedup in intersection
             queryset = queryset.filter(
-                Q(spatial__geolocations__geometry_2d__intersects=geom)
-            ).distinct()
+                Exists(
+                    Spatial.objects.alias(
+                        geom=Cast(
+                            "geolocations__geometry_2d",
+                            output_field=GeometryField(geography=False),
+                        )
+                    ).filter(
+                        dataset_id=OuterRef("id"),
+                        geom__intersects=geom,
+                    )
+                )
+            )
 
         return queryset
 
