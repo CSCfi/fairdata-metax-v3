@@ -7,11 +7,10 @@ from django.utils.translation import gettext as _
 
 from apps.actors.models import Actor, Organization
 from apps.common.copier import ModelCopier
-from apps.common.models import AbstractBaseModel, MediaTypeValidator
+from apps.common.models import AbstractChildProperty, MediaTypeValidator
 from apps.core.models.concepts import FileType, RelationType, UseCategory
 from apps.core.models.data_services import DataService
 from apps.refdata import models as refdata
-
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +26,9 @@ class DatasetActor(Actor):
     copier = ModelCopier(
         copied_relations=["person", "organization"], parent_relations=["dataset", "provenance"]
     )
+
+    # Avoid interpreting Actor as a nested property field
+    exclude_nested_property_fields = ["actor_ptr"]
 
     class RoleChoices(models.TextChoices):
         CREATOR = "creator", _("Creator")
@@ -83,7 +85,7 @@ class DatasetActor(Actor):
         return None
 
 
-class Temporal(AbstractBaseModel):
+class Temporal(AbstractChildProperty):
     """Time period that is covered by the dataset, i.e. period of observations.
 
     Attributes:
@@ -119,7 +121,7 @@ class Temporal(AbstractBaseModel):
     )
 
 
-class DatasetProject(AbstractBaseModel):
+class DatasetProject(AbstractChildProperty):
     """Funding project for the dataset
 
     Attributes:
@@ -143,7 +145,7 @@ class DatasetProject(AbstractBaseModel):
     funding = models.ManyToManyField("Funding", related_name="projects")
 
 
-class Funding(AbstractBaseModel):
+class Funding(AbstractChildProperty):
     """Funding for the project and dataset
 
     Attributes:
@@ -164,7 +166,7 @@ class Funding(AbstractBaseModel):
         return str(rep)
 
 
-class Funder(AbstractBaseModel):
+class Funder(AbstractChildProperty):
     """Project's Funder Agency
 
     Attributes:
@@ -186,7 +188,7 @@ class Funder(AbstractBaseModel):
         return str(rep)
 
 
-class RemoteResource(AbstractBaseModel):
+class RemoteResource(AbstractChildProperty):
     """
     Attributes:
         access_url(models.URLField): The URL where the resource can be accessed.
@@ -233,7 +235,7 @@ class RemoteResource(AbstractBaseModel):
         return super().save(*args, **kwargs)
 
 
-class EntityRelation(AbstractBaseModel):
+class EntityRelation(AbstractChildProperty):
     """An entity related to the dataset.
 
     RDF Class: dcterms:relation

@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from typing import Iterator, List, Optional
+from typing import Iterable, Iterator, List, Optional
 from uuid import UUID
 
 from django.conf import settings
@@ -22,6 +22,8 @@ from apps.common.copier import ModelCopier
 from apps.common.exceptions import TopLevelValidationError
 from apps.common.helpers import datetime_to_date, get_identifier_variations, normalize_doi
 from apps.common.history import SnapshotHistoricalRecords
+from apps.common.models import AbstractChildProperty, AbstractParent
+from apps.common.serializers.lazy import LazyInstanceSaver
 from apps.common.tasks import run_task
 from apps.core.models.access_rights import AccessRights, AccessTypeChoices, REMSApprovalType
 from apps.core.models.catalog_record.dataset_index import DatasetIndexEntry
@@ -39,7 +41,6 @@ from apps.core.models.concepts import (
 from apps.core.models.data_catalog import DataCatalog, GeneratedPIDType
 from apps.core.models.mixins import V2DatasetMixin
 from apps.core.models.preservation import Preservation
-from apps.core.permissions import DatasetAccessPolicy
 from apps.core.services.pid_ms_client import PIDMSClient, ServiceUnavailableError
 from apps.files.models import File
 from apps.rems.rems_service import REMSService
@@ -89,7 +90,7 @@ class UserRoleChoices(models.TextChoices):
     OWNER = "owner"
 
 
-class Dataset(V2DatasetMixin, CatalogRecord):
+class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
     """A collection of data available for access or download in one or many representations.
 
     RDF Class: dcat:Dataset
@@ -876,6 +877,9 @@ class Dataset(V2DatasetMixin, CatalogRecord):
         if dft.persistent_identifier and dft.persistent_identifier.startswith("draft:"):
             merge_fields.remove("persistent_identifier")
 
+        # Nested child properties are deleted in bulk
+        child_properties_to_delete = set()
+
         for field in self._meta.get_fields():
             if field.name not in merge_fields:
                 continue
@@ -884,26 +888,49 @@ class Dataset(V2DatasetMixin, CatalogRecord):
                 if field.many_to_many:
                     # Many-to-many can be set with manager
                     manager = getattr(self, field.name)
-                    manager.set(getattr(dft, field.name).all())
+                    draft_manager = getattr(dft, field.name)
+                    manager.set(draft_manager.all())
+                    draft_manager.clear()  # Remove relation with the draft datasets
                 elif field.one_to_many or (field.one_to_one and not field.concrete):
                     # Field value in related table, reassign draft dataset relations
                     remote_field = field.remote_field.name
                     old_relations = field.related_model.all_objects.filter(
                         **{remote_field: self.id}
                     )
-                    old_relations.delete()  # Hard delete old related objects
+
+                    if issubclass(field.related_model, AbstractChildProperty):
+                        # Bulk delete child property, also deletes orphaned nested children
+                        children: Iterable[AbstractChildProperty] = old_relations.all()
+                        child_properties_to_delete.update(children)
+                        for child in children:
+                            child.collect_deletions(to_delete=child_properties_to_delete)
+                    else:
+                        old_relations.delete()  # Hard delete old related objects
+
                     draft_relations = field.related_model.objects.filter(**{remote_field: dft.id})
                     draft_relations.update(**{remote_field: self.id})
 
                 elif field.one_to_one and field.concrete:
                     # Unique field value in model table, value must be removed from draft first
+                    if issubclass(field.related_model, AbstractChildProperty):
+                        # Delete old instance that would be orphaned
+                        if child := getattr(self, field.name, None):
+                            child_properties_to_delete.add(child)
+                            child.collect_deletions(to_delete=child_properties_to_delete)
+
                     dft_value = getattr(dft, field.name)
                     setattr(self, field.name, dft_value)
                     setattr(dft, field.name, None)
+
             else:
                 # Field value in model table, can be assigned directly
                 dft_value = getattr(dft, field.name)
                 setattr(self, field.name, dft_value)
+
+        # LazyInstanceSaver used for deleting nested relations in bulk
+        lazy_saver = LazyInstanceSaver()
+        lazy_saver.add_delete(*child_properties_to_delete)
+        lazy_saver.save()
 
         with skip_index_update():  # Avoid watson update from temporary draft changes
             dft.draft_of = None
@@ -913,6 +940,10 @@ class Dataset(V2DatasetMixin, CatalogRecord):
             models.Model.save(dft)
         self.save()
         self.next_draft = None  # Remove cached related object
+
+        # Refresh draft from db to ensure nested child properties
+        # have been unassigned and won't be deleted with the draft.
+        dft.refresh_from_db()
         dft.delete(soft=False)
 
         # Prefetch again after save
@@ -931,9 +962,10 @@ class Dataset(V2DatasetMixin, CatalogRecord):
         # Drafts are always hard deleted
         if self.state == self.StateChoices.DRAFT:
             kwargs["soft"] = False
+        soft = kwargs.get("soft", True)  # soft delete is enabled by default
 
-        if self.access_rights:
-            self.access_rights.delete(*args, **kwargs)
+        if not soft:
+            self.delete_orphaned_child_properties()
 
         # Linked draft should also be deleted if it exists
         if next_draft := getattr(self, "next_draft", None):
@@ -945,7 +977,6 @@ class Dataset(V2DatasetMixin, CatalogRecord):
         # handlers have it up-to-date.
         self.dataset_versions_order = None
         self.record_modified = timezone.now()
-        soft = kwargs.get("soft", True)  # soft delete is enabled by default
         if soft:
             pre_delete.send(Dataset, instance=self, soft=True)
 

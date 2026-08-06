@@ -11,7 +11,7 @@ from django.template.response import TemplateResponse
 from django_json_widget.widgets import JSONEditorWidget
 from simple_history.admin import SimpleHistoryAdmin
 
-from apps.common.admin import AbstractDatasetPropertyBaseAdmin, CommonAdmin
+from apps.common.admin import AbstractBaseModelAdmin, CommonAdmin
 
 # Register your models here.
 from apps.common.tasks import run_task
@@ -52,17 +52,17 @@ logger = logging.getLogger(__name__)
 
 
 @admin.register(CatalogHomePage)
-class CatalogHomePageAdmin(AbstractDatasetPropertyBaseAdmin):
+class CatalogHomePageAdmin(AbstractBaseModelAdmin):
     pass
 
 
 @admin.register(DatasetPublisher)
-class DatasetPublisherAdmin(AbstractDatasetPropertyBaseAdmin):
+class DatasetPublisherAdmin(AbstractBaseModelAdmin):
     pass
 
 
 @admin.register(AccessRights)
-class AccessRightsAdmin(AbstractDatasetPropertyBaseAdmin):
+class AccessRightsAdmin(AbstractBaseModelAdmin):
     list_filter = ["created", "modified", "access_type", "restriction_grounds"]
     list_display = ["dataset", "access_type", "description"]
     autocomplete_fields = ["license"]
@@ -71,7 +71,7 @@ class AccessRightsAdmin(AbstractDatasetPropertyBaseAdmin):
 
 
 @admin.register(DataCatalog)
-class DataCatalogAdmin(AbstractDatasetPropertyBaseAdmin, SimpleHistoryAdmin):
+class DataCatalogAdmin(AbstractBaseModelAdmin, SimpleHistoryAdmin):
     list_display = (
         "id",
         "dataset_versioning_enabled",
@@ -234,7 +234,7 @@ class DatasetAdminForm(forms.ModelForm):
 
 
 @admin.register(Dataset)
-class DatasetAdmin(AbstractDatasetPropertyBaseAdmin, SimpleHistoryAdmin):
+class DatasetAdmin(AbstractBaseModelAdmin, SimpleHistoryAdmin):
     form = DatasetAdminForm
 
     list_display = (
@@ -528,7 +528,7 @@ class LegacyDatasetAdmin(CommonAdmin):
 
 
 @admin.register(Contract)
-class ContractAdmin(AbstractDatasetPropertyBaseAdmin):
+class ContractAdmin(AbstractBaseModelAdmin):
     list_display = (
         "title",
         "quota",
@@ -537,7 +537,7 @@ class ContractAdmin(AbstractDatasetPropertyBaseAdmin):
 
 
 @admin.register(DatasetLicense)
-class LicenseAdmin(AbstractDatasetPropertyBaseAdmin):
+class LicenseAdmin(AbstractBaseModelAdmin):
     search_fields = ["title__values", "id", "description__values"]
     list_filter = ["reference"]
 
@@ -547,14 +547,14 @@ class EntityInline(admin.TabularInline):
 
 
 @admin.register(Entity)
-class EntityRelationAdmin(AbstractDatasetPropertyBaseAdmin):
+class EntityRelationAdmin(AbstractBaseModelAdmin):
     inlines = [EntityInline]
     list_filter = ("type", "created", "modified")
     autocomplete_fields = ("provenance",)
 
 
 @admin.register(FileSet)
-class FileSetAdmin(AbstractDatasetPropertyBaseAdmin):
+class FileSetAdmin(AbstractBaseModelAdmin):
     pass
 
 

@@ -10,7 +10,7 @@ from simple_history.models import HistoricalRecords
 
 from apps.common.copier import ModelCopier
 from apps.common.helpers import omit_empty
-from apps.common.models import AbstractBaseModel
+from apps.common.models import AbstractBaseModel, AbstractChildProperty
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +185,7 @@ class Person(AbstractBaseModel):
         return str(self.name)
 
 
-class Actor(AbstractBaseModel):
+class Actor(AbstractChildProperty):
     """Name of organization or person.
 
     Different types include e.g. creator, curator, publisher or rights holder.
@@ -194,6 +194,9 @@ class Actor(AbstractBaseModel):
         person(Person): Person if any associated with this actor.
         organization(Organization): Organization if any associated with this actor.
     """
+
+    # Child classes should define their own ModelCopier with correct parent_relations
+    copier = ModelCopier(copied_relations=["person", "organization"], parent_relations=[])
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     person = models.ForeignKey(

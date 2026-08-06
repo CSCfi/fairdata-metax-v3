@@ -7,6 +7,8 @@ from apps.core.serializers import SpatialModelSerializer
 
 logger = logging.getLogger(__name__)
 
+pytestmark = [pytest.mark.creates_orphans]
+
 
 def test_create_spatial_without_url():
     """Should return Validation error."""
@@ -28,7 +30,7 @@ def test_create__with_non_existing_url(location_reference_data):
 
 
 @pytest.mark.django_db
-def test_create_dataset_license_with_existing_url(location_reference_data):
+def test_create_spatial_with_existing_url(location_reference_data):
     """Should create a Spatial."""
     ser = SpatialModelSerializer(
         data={"reference": {"url": "http://www.yso.fi/onto/onto/yso/c_9908ce39"}}

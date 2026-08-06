@@ -1,13 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-Dummy conftest.py for metax_service.
-
-If you don't know what this is for, just leave it empty.
-Read more about conftest.py under:
-- https://docs.pytest.org/en/stable/fixture.html
-- https://docs.pytest.org/en/stable/writing_plugins.html
-"""
-
 import logging
 import re
 import uuid
@@ -22,24 +12,36 @@ from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core import management
 from django.core.cache import caches
+from django.db import connection
+from django.db.models import Q
 from django.dispatch import receiver
 from django.test.client import Client
 from rest_framework.test import APIClient, RequestsClient
 
+from apps.common.models import AbstractChildProperty
 from apps.core import factories
 from apps.core.models.contract import Contract
 from apps.core.models.data_catalog import DataCatalog
 from apps.core.signals import dataset_created, dataset_updated
 from apps.files import factories as files_factories
 from apps.rems.mocks import MockREMS
-from apps.users.factories import MetaxUserFactory
+from apps.users.factories import AdminOrganizationFactory, MetaxUserFactory
 from apps.users.models import AdminOrganization, MetaxUser
-from apps.users.factories import AdminOrganizationFactory
+from tests.utils import concrete_subclasses
 
 
 def pytest_addoption(parser):
     parser.addoption(
         "--log-queries", action="store_const", const=True, help="Log SQL queries during tests"
+    )
+    parser.addoption(
+        "--check-orphans",
+        action="store_true",
+        default=False,
+        help=(
+            "Fail test if it leaves AbstractChildProperty objects without parents. "
+            "Ignores tests marked with @pytest.mark.creates_orphans."
+        ),
     )
 
 
@@ -1166,13 +1168,15 @@ def mock_v2_integration(requests_mock, v2_integration_settings):
         "patch": requests_mock.register_uri("PATCH", matcher, status_code=200),
     }
 
+
 @pytest.fixture
 def rems_admin_organization():
     return AdminOrganization.objects.create(
         id="admin_org",
         pref_label={"en": "Admin Organization", "fi": "Admin-organisaatio"},
-        allow_manual_rems_approval=True
+        allow_manual_rems_approval=True,
     )
+
 
 @pytest.fixture
 def mock_rems(requests_mock, settings, rems_admin_organization) -> MockREMS:
@@ -1180,7 +1184,6 @@ def mock_rems(requests_mock, settings, rems_admin_organization) -> MockREMS:
     rems = MockREMS()
     rems.register_endpoints(requests_mock)
     management.call_command("create_initial_rems_entities")
-
 
     # Clear request history
     rems.clear_calls()
@@ -1289,3 +1292,39 @@ def dataset_cache(settings):
     cache = caches["serialized_datasets"]
     yield cache
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def check_for_orphans(request):
+    yield
+
+    if not request.config.getoption("--check-orphans"):
+        return
+
+    if request.node.get_closest_marker("django_db") is None:
+        return
+
+    # Some tests intentionally trigger DB errors which leaves a broken transaction
+    if connection.needs_rollback or connection.errors_occurred:
+        return
+
+    if request.node.get_closest_marker("creates_orphans") is not None:
+        return
+
+    models = concrete_subclasses(AbstractChildProperty)
+    models_with_orphans = {}
+    model: AbstractChildProperty
+    for model in models:
+        parent_query = Q()
+        for rel in model.get_parent_relations():
+            parent_query |= Q(**{f"{rel}__isnull": False})
+
+        orphan_count = model.all_objects.filter(Q(removed__isnull=False) | ~parent_query).count()
+        if orphan_count:
+            models_with_orphans[model.__name__] = orphan_count
+
+    assert not models_with_orphans, (
+        "Test creates child properties not attached to any parent. "
+        "if this is intentional, add @pytest.mark.creates_orphans. "
+        f"Orphans: {models_with_orphans}"
+    )

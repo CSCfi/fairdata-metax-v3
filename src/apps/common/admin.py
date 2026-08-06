@@ -18,6 +18,6 @@ class CommonAdmin(admin.ModelAdmin):
         super().__init__(model, admin_site)
 
 
-class AbstractDatasetPropertyBaseAdmin(SystemCreatorBaseAdmin, SimpleHistoryAdmin, CommonAdmin):
+class AbstractBaseModelAdmin(SystemCreatorBaseAdmin, SimpleHistoryAdmin, CommonAdmin):
     list_filter = ("created", "modified")
     exclude = ("removed",)

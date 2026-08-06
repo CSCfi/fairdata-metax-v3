@@ -97,6 +97,7 @@ def dataset_with_files(data_catalog, file_tree, access_type_reference_data) -> D
 
 @pytest.fixture
 def dataset_with_files_metadata_requires_login(dataset_with_files, access_type_reference_data):
+    dataset_with_files.access_rights.delete()
     dataset_with_files.access_rights = factories.AccessRightsFactory(
         show_file_metadata=False,
         access_type=AccessType.objects.get(

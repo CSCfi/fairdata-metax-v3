@@ -102,6 +102,7 @@ def test_users_view_delete_data_soft(users_view_enabled, service_client, dataset
     assert Dataset.available_objects.filter(id=dataset_id).count() == 0
 
 
+@pytest.mark.creates_orphans  # FIXME: Remove after fixing flush
 def test_users_view_delete_data_flush(users_view_enabled, service_client, dataset_with_files):
     username = dataset_with_files.metadata_owner.user.username
     dataset_id = dataset_with_files.id
@@ -115,6 +116,7 @@ def test_users_view_delete_data_flush(users_view_enabled, service_client, datase
     assert FileSet.all_objects.filter(id=file_set_id).count() == 0
 
 
+@pytest.mark.creates_orphans  # FIXME: Remove after fixing orphaned object deletion
 def test_users_view_delete_user_cascade(users_view_enabled, admin_client, dataset_with_files):
     username = dataset_with_files.metadata_owner.user.username
     dataset_id = dataset_with_files.id
@@ -128,6 +130,7 @@ def test_users_view_delete_user_cascade(users_view_enabled, admin_client, datase
     assert FileSet.all_objects.filter(id=file_set_id).count() == 0
 
 
+@pytest.mark.creates_orphans  # FIXME: Remove after fixing orphaned object deletion
 def test_users_view_delete_user_cascade_signals(
     users_view_enabled, admin_client, dataset_with_files
 ):

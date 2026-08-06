@@ -29,4 +29,3 @@ class DataService(AbstractBaseModel):
 
     def __str__(self) -> str:
         return self.id
-

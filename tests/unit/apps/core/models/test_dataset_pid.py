@@ -86,6 +86,7 @@ def test_dataset_pid_changes(
         assert error in str(exc.value)
 
 
+@pytest.mark.creates_orphans
 def test_dataset_pid_with_no_catalog():
     """Cannot assign PID without a catalog."""
     with pytest.raises(ValidationError) as exc:

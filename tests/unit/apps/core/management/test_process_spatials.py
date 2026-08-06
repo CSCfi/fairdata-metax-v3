@@ -11,6 +11,7 @@ from apps.core.models.concepts import GeoLocation
 
 
 @pytest.mark.django_db
+@pytest.mark.creates_orphans
 def test_process_spatials():
     loc = LocationFactory(
         url="http://www.yso.fi/onto/onto/yso/c_9908ce39",

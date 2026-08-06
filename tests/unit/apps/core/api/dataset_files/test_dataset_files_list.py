@@ -1,6 +1,7 @@
 """Tests for listing dataset files with /dataset/<id>/files endpoint."""
 
 import pytest
+from apps.core.models.access_rights import AccessRights
 from tests.utils import assert_nested_subdict
 from apps.core import factories
 
@@ -151,8 +152,13 @@ def test_dataset_files_with_file_metadata_hidden(
 
 
 def test_is_sensitive_hidden_for_nonpas(
-        admin_client, pas_client, ida_client, user_client,
-        data_urls, dataset_with_files_metadata_requires_login):
+    admin_client,
+    pas_client,
+    ida_client,
+    user_client,
+    data_urls,
+    dataset_with_files_metadata_requires_login,
+):
     """
     Test that 'is_sensitive' field is only visible for the PAS service user
     """

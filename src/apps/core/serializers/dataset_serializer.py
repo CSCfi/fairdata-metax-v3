@@ -186,7 +186,7 @@ class DatasetSerializer(CommonNestedModelSerializer, SerializerCacheSerializer):
     infrastructure = ResearchInfra.get_serializer_field(required=False, many=True)
     actors = DatasetActorSerializer(required=False, many=True)
     fileset = FileSetSerializer(required=False, source="file_set", allow_null=True)
-    remote_resources = RemoteResourceSerializer(many=True, required=False)
+    remote_resources = RemoteResourceSerializer(many=True, required=False, lazy=True)
     language = Language.get_serializer_field(required=False, many=True)
     metadata_owner = MetadataProviderModelSerializer(required=False)
     other_identifiers = OtherIdentifierModelSerializer(required=False, many=True)

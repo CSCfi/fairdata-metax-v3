@@ -166,7 +166,8 @@ def test_nested_serializer_lazy_transaction_warning(
 
     serializer.save()
     assert caplog.messages == [
-        "DatasetSerializer has lazy serializer fields (provenance, spatial, temporal) and should update in a transaction."
+        "DatasetSerializer has lazy serializer fields " \
+        "(provenance, remote_resources, spatial, temporal) and should update in a transaction."
     ]
 
 

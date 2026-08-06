@@ -2,7 +2,11 @@ import pytest
 
 from apps.core import factories
 
-pytestmark = [pytest.mark.django_db, pytest.mark.concept]
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.concept,
+    pytest.mark.creates_orphans,
+]
 
 
 @pytest.fixture

@@ -7,7 +7,7 @@ from django.utils.translation import gettext as _
 
 from apps.common.copier import ModelCopier
 from apps.common.helpers import geometry_has_m, make_2d
-from apps.common.models import AbstractBaseModel
+from apps.common.models import AbstractBaseModel, AbstractChildProperty
 from apps.refdata import models as refdata
 from apps.refdata.models import ConceptProxyMixin
 
@@ -54,7 +54,7 @@ class License(ConceptProxyMixin, refdata.License):
     """License from reference data."""
 
 
-class DatasetLicense(AbstractBaseModel):
+class DatasetLicense(AbstractChildProperty):
     """A legal document under which the resource is made available.
 
     RFD Property: dcterms:license
@@ -127,7 +127,7 @@ class Location(ConceptProxyMixin, refdata.Location):
     """Location from reference data."""
 
 
-class Spatial(AbstractBaseModel):
+class Spatial(AbstractChildProperty):
     """The geographical area covered by the dataset.
 
     Attributes:
@@ -172,11 +172,11 @@ class Spatial(AbstractBaseModel):
             return str(next(iter(self.reference.pref_label.items())))
         return "Spatial"
 
-    class Meta(AbstractBaseModel.Meta):
+    class Meta(AbstractChildProperty.Meta):
         indexes = []
 
 
-class GeoLocation(AbstractBaseModel):
+class GeoLocation(AbstractChildProperty):
     """GeoLocation includes the geographic locations and areas of the spatial data associated with the dataset.
 
     Attributes:

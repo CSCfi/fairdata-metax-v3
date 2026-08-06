@@ -4,8 +4,6 @@ from typing import Iterable
 from django.db import transaction
 from django.db.models import Manager, Model
 
-from apps.common.helpers import prepare_for_copy
-
 logger = logging.getLogger(__name__)
 
 
@@ -97,6 +95,8 @@ class ModelCopier:
 
     def _create_new_copy(self, original: Model, new_values=None, copied_objects=None) -> Model:
         self._get_relation_fields()
+
+        from apps.common.helpers import prepare_for_copy
 
         copy = prepare_for_copy(original)
 

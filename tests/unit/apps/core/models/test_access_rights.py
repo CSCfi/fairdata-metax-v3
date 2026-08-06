@@ -4,8 +4,10 @@ from rest_framework.exceptions import ValidationError
 
 from apps.core import factories
 
-
-pytestmark = [pytest.mark.django_db]
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.creates_orphans,
+]
 
 
 def test_create_access_rights_with_license_and_access_type(access_rights):

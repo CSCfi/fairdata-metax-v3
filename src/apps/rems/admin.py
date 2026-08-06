@@ -5,7 +5,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 
 
-from apps.common.admin import AbstractDatasetPropertyBaseAdmin
+from apps.common.admin import AbstractBaseModelAdmin
 
 # Register your models here.
 from apps.rems.models import (
@@ -23,7 +23,7 @@ from apps.rems.rems_service import REMSService
 logger = logging.getLogger(__name__)
 
 
-class REMSEntityAdmin(AbstractDatasetPropertyBaseAdmin):
+class REMSEntityAdmin(AbstractBaseModelAdmin):
     readonly_fields = ("rems_data",)
 
     def rems_data(self, obj: REMSEntity):

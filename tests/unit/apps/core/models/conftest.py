@@ -143,8 +143,10 @@ def dataset_with_foreign_keys(
     access_rights, language, field_of_science, theme, dataset, data_catalog
 ) -> Dataset:
     dataset.data_catalog = data_catalog
+    dataset.access_rights.delete() # delete orphaned access rights
     dataset.access_rights = access_rights
     dataset.save()
+
     dataset.language.add(language)
     dataset.field_of_science.add(field_of_science)
     dataset.theme.add(theme)

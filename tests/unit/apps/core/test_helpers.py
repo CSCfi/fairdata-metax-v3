@@ -9,6 +9,8 @@ from apps.core.helpers import fill_missing_geometry, normalize_spatial_wkts
 from apps.core.models import Spatial
 from apps.core.models.concepts import GeoLocation
 
+pytestmark = [pytest.mark.creates_orphans]
+
 
 @pytest.mark.django_db
 def test_normalize_spatial_wkts():

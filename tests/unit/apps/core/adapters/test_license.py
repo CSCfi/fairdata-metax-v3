@@ -4,11 +4,13 @@ import pytest
 from rest_framework import serializers
 
 from apps.core.serializers import LicenseModelSerializer
-from apps.refdata.models import License
 
 logger = logging.getLogger(__name__)
 
-pytestmark = [pytest.mark.django_db]
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.creates_orphans,
+]
 
 
 def test_create_dataset_license_without_url_and_custom_url():

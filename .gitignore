@@ -68,4 +68,3 @@ poetry.lock
 
 # ROR data dumps
 src/apps/ror/data/
-

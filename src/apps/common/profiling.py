@@ -10,7 +10,12 @@ from typing import ClassVar
 
 from django.conf import settings
 from django.db import connection
-from django.db.models.sql.compiler import SQLCompiler, SQLInsertCompiler, SQLUpdateCompiler
+from django.db.models.sql.compiler import (
+    SQLCompiler,
+    SQLInsertCompiler,
+    SQLUpdateCompiler,
+    SQLDeleteCompiler,
+)
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -40,6 +45,7 @@ def count_queries(log=False):
     base_exec = SQLCompiler.execute_sql
     insert_exec = SQLInsertCompiler.execute_sql
     update_exec = SQLUpdateCompiler.execute_sql
+    delete_exec = SQLDeleteCompiler.execute_sql
     counters = {"total": 0}
 
     def get_exec(original_func):
@@ -59,11 +65,13 @@ def count_queries(log=False):
         SQLCompiler.execute_sql = get_exec(original_func=base_exec)
         SQLInsertCompiler.execute_sql = get_exec(original_func=insert_exec)
         SQLUpdateCompiler.execute_sql = get_exec(original_func=update_exec)
+        SQLDeleteCompiler.execute_sql = get_exec(original_func=delete_exec)
         yield counters
     finally:
         SQLCompiler.execute_sql = base_exec
         SQLInsertCompiler.execute_sql = insert_exec
         SQLUpdateCompiler.execute_sql = update_exec
+        SQLDeleteCompiler.execute_sql = delete_exec
         if log:
             logger.info(f"{line}: {counters}")
 

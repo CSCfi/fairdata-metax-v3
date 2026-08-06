@@ -1,11 +1,14 @@
 import pytest
 
+from apps.common.models import AbstractChildProperty
+
 pytestmark = [
     pytest.mark.django_db,
     pytest.mark.parametrize(
         "model",
         ["dataset_publisher", "access_rights", "file", "contract"],
     ),
+    pytest.mark.creates_orphans,
 ]
 
 
@@ -32,5 +35,9 @@ def test_hard_delete_base_model(model, abstract_base_object_factory):
 def test_soft_delete_base_model(model, abstract_base_object_factory):
     obj = abstract_base_object_factory(model)
     obj.delete()
-    assert obj.removed is not None
-    assert obj.__class__.all_objects.filter(id=obj.id).count() == 1
+    if isinstance(obj, AbstractChildProperty):
+        assert obj.__class__.all_objects.filter(id=obj.id).count() == 0
+    else:
+        assert obj.removed is not None
+        assert obj.__class__.objects.filter(id=obj.id).count() == 0
+        assert obj.__class__.all_objects.filter(id=obj.id).count() == 1

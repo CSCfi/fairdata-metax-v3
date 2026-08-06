@@ -13,7 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.fields import empty
 
 from apps.common.copier import ModelCopier
-from apps.common.models import AbstractBaseModel
+from apps.common.models import AbstractBaseModel, AbstractChildProperty
 from apps.core.models.concepts import IdentifierType
 from apps.core.models.data_catalog import DataCatalog
 from apps.core.models.preservation import Preservation
@@ -80,7 +80,7 @@ class MetadataProvider(AbstractBaseModel):
         return instance
 
 
-class OtherIdentifier(AbstractBaseModel):
+class OtherIdentifier(AbstractChildProperty):
     """Other identifier that dataset has in other services.
 
     Attributes:

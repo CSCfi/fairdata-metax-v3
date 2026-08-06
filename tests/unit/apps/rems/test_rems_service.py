@@ -6,6 +6,7 @@ from django.core import mail
 from rest_framework.exceptions import ValidationError
 
 from apps.core import factories
+from apps.core.models.concepts import DatasetLicense
 from apps.refdata.models import License
 from apps.rems.models import (
     REMSCatalogueItem,
@@ -185,7 +186,7 @@ def test_rems_service_update_dataset_license(mock_rems, license_reference_data):
 def test_rems_service_update_dataset_terms(mock_rems, license_reference_data):
     catalog = factories.DataCatalogFactory(rems_enabled=True)
     dataset = factories.REMSDatasetFactory(data_catalog=catalog, id=uuid.UUID(int=7))
-    dataset.access_rights.license.set([])
+    dataset.access_rights.license.all().delete()
     dataset.access_rights.data_access_terms = {"en": "Old terms"}
     dataset.access_rights.save()
     REMSService().publish_dataset(dataset, raise_errors=True)
@@ -512,6 +513,7 @@ def test_rems_service_publish_dataset_custom_license_link(mock_rems):
     lic = factories.DatasetLicenseFactory(
         title={"en": "License name", "fi": "Lisenssin nimi"}, custom_url="https://license.url"
     )
+    dataset.access_rights.license.all().delete()  # delete old DatasetLicenses
     dataset.access_rights.license.set([lic])
     REMSService().publish_dataset(dataset, raise_errors=True)
 
@@ -536,6 +538,7 @@ def test_rems_service_publish_dataset_custom_license_text(mock_rems):
         title={"en": "License name", "fi": "Lisenssin nimi"},
         description={"en": "License text", "fi": "Lisenssin teksti"},
     )
+    dataset.access_rights.license.all().delete()  # delete old DatasetLicenses
     dataset.access_rights.license.set([lic])
     REMSService().publish_dataset(dataset, raise_errors=True)
 
@@ -559,6 +562,7 @@ def test_rems_service_publish_dataset_custom_license_update(mock_rems, user):
     lic = factories.DatasetLicenseFactory(
         title={"en": "License name"}, description={"en": "License text"}
     )
+    dataset.access_rights.license.all().delete()  # delete old DatasetLicenses
     dataset.access_rights.license.set([lic])
     service = REMSService()
     service.publish_dataset(dataset, raise_errors=True)
@@ -602,6 +606,7 @@ def test_rems_service_publish_dataset_custom_license_update_no_changes(mock_rems
     lic = factories.DatasetLicenseFactory(
         title={"en": "License name"}, description={"en": "License text"}
     )
+    dataset.access_rights.license.all().delete()  # delete old DatasetLicenses
     dataset.access_rights.license.set([lic])
     service = REMSService()
     service.publish_dataset(dataset, raise_errors=True)
@@ -647,6 +652,7 @@ def test_rems_service_publish_dataset_custom_license_remove(mock_rems):
 
     assert REMSLicense.all_objects.count() == 4
     assert REMSLicense.objects.count() == 3
+    DatasetLicense.objects.filter(access_rights=None).delete()  # delete orphaned DatasetLicenses
 
 
 def test_rems_service_get_license_type_errors():

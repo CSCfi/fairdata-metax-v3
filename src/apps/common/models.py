@@ -2,18 +2,21 @@ import functools
 import re
 import uuid
 import warnings
-from typing import Dict, Iterator
+from typing import ClassVar, Dict, Iterator
 
 from django.conf import settings
 from django.contrib.postgres.fields import HStoreField
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models import Manager
 from django.db.models.query import QuerySet
 from django.utils import timezone
 from model_utils.models import TimeStampedModel
 from polymorphic.models import PolymorphicModel
 
+from apps.common.copier import ModelCopier
 from apps.common.managers import ProxyBasePolymorphicManager
+from apps.common.serializers.lazy import LazyInstanceSaver
 
 
 class SystemCreatorBaseModel(models.Model):
@@ -120,22 +123,148 @@ class AbstractBaseModel(SystemCreatorBaseModel, TimeStampedModel, CustomSoftDele
         ordering = ["created", "id"]
 
 
-class AbstractDatasetProperty(AbstractBaseModel):
-    """Base class for simple refdata fields with only id and title properties
+class DeprecatedCustomSoftDeletableManager(CustomSoftDeletableManager):
+    """Manager where existing soft deletions are respected but new deletions use hard delete."""
 
-    Attributes:
-        title (HstoreField): property title
-        url (models.URLField): property url
+    _queryset_class = QuerySet  # QuerySet.delete uses hard delete
+
+
+class AbstractParent(models.Model):
+    """Class for parent models of AbstractChildProperty.
+
+    Subclasses should call delete_orphaned_child_properties in
+    their delete function for hard delete.
     """
 
-    url = models.URLField(
-        max_length=512,
-        help_text="valid url to the property definition",
-    )
-    title = HStoreField(help_text='example: {"en":"title", "fi":"otsikko"}')
+    # Cached list of child properties
+    _child_property_fields: ClassVar[list[models.Field] | None] = None
 
-    def __str__(self):
-        return self.url or str(self.id)
+    # List of relations to ignore
+    exclude_child_property_fields: ClassVar[list[str]] = []
+
+    @classmethod
+    def get_child_fields(cls) -> list[models.Field]:
+        """Get child AbstractChildProperty fields."""
+        if cls._child_property_fields is not None:
+            return cls._child_property_fields
+
+        fields = []
+        for field in cls._meta.get_fields():
+            if not field.is_relation:
+                continue
+            if field.name in cls.exclude_child_property_fields:
+                continue
+
+            # Check if the related model is a child of current model
+            if issubclass(field.related_model, AbstractChildProperty):
+                related_parents = field.related_model.get_parent_relations()
+                if field.remote_field.name in related_parents:
+                    fields.append(field)
+
+        cls._child_property_fields = fields
+        return fields
+
+    def get_child_instances(self) -> list["AbstractChildProperty"]:
+        """Return list of direct child instances."""
+        child_fields = self.get_child_fields()
+        child_instances: list[AbstractChildProperty] = []
+        for field in child_fields:
+            rel: AbstractChildProperty | Manager | None = getattr(self, field.name, None)
+            if isinstance(rel, Manager):
+                child_instances.extend(rel.all())
+            elif rel is not None:
+                child_instances.append(rel)
+        return child_instances
+
+    def collect_deletions(self, to_delete: set | None = None) -> set["AbstractChildProperty"]:
+        """Return nested child objects that should be deleted if current object is deleted.
+
+        If to_delete is specified, it is modified in-place.
+        """
+        if to_delete is None:
+            to_delete = {self}
+
+        child_instances = self.get_child_instances()
+        for child in child_instances:
+            child.collect_deletions(to_delete=to_delete)
+        return to_delete
+
+    def delete_orphaned_child_properties(self):
+        """Delete all nested children that would be orphaned by deletion of self."""
+        to_delete = self.collect_deletions()
+        to_delete.remove(self)  # Exclude self from delete
+
+        lazy_saver = LazyInstanceSaver()
+        lazy_saver.add_delete(*to_delete)
+        lazy_saver.save()
+
+    class Meta:
+        abstract = True
+
+
+class AbstractChildProperty(AbstractParent, AbstractBaseModel):
+    """Base class for models whose lifecycle is tied to a specific parent model.
+
+    Parent relations should be defined in copier.parent_relations and should not form cycles.
+    """
+
+    copier: ClassVar[ModelCopier]  # Subclasses should define a copier
+
+    # Models have 'removed' timestamp but soft deleting is disabled
+    # so no new soft deletions should happen.
+    objects = DeprecatedCustomSoftDeletableManager()
+    available_objects = DeprecatedCustomSoftDeletableManager()
+    all_objects = models.Manager()
+
+    # Cached list of child properties
+    _child_property_fields: ClassVar[list[models.Field] | None] = None
+
+    @classmethod
+    def get_parent_relations(cls) -> list[str]:
+        copier = getattr(cls, "copier", None)
+        if not isinstance(copier, ModelCopier):
+            raise TypeError(f"Expected {cls.__name__}.copier to be a ModelCopier instance")
+
+        return copier.parent_relations
+
+    def has_non_deleted_parents(self, to_delete: set) -> bool:
+        """Return True if object has parents that are not being deleted."""
+        for parent_rel_name in self.copier.parent_relations:
+            parent = getattr(self, parent_rel_name, None)
+            if isinstance(parent, Manager):
+                if any(p for p in parent.all() if not p.removed and p not in to_delete):
+                    return True
+            elif parent is not None and not parent.removed and parent not in to_delete:
+                return True
+        return False
+
+    def collect_deletions(self, to_delete: set | None = None) -> set[models.Model]:
+        """Return objects that should be deleted if current object is deleted.
+
+        If to_delete is specified, it is modified in-place.
+        """
+        if to_delete is None:
+            to_delete = {self}
+
+        # Don't add to deleted objects if a non-deleted parent remains
+        if self not in to_delete:
+            if self.has_non_deleted_parents(to_delete):
+                return to_delete
+            to_delete.add(self)
+
+        # Recurse child objects that haven't yet been marked for deletion
+        child_instances = self.get_child_instances()
+        for child in child_instances:
+            if child not in to_delete:
+                child.collect_deletions(to_delete)
+        return to_delete
+
+    def delete(self, *args, soft=False, **kwargs):
+        if soft:
+            raise ValueError(f"Soft delete is not supported for {self.__class__.__name__}")
+
+        self.delete_orphaned_child_properties()
+        return super().delete(*args, soft=False, **kwargs)
 
     class Meta(AbstractBaseModel.Meta):
         abstract = True
@@ -167,7 +296,7 @@ class AbstractFreeformConcept(AbstractBaseModel):
         max_length=255, null=True, blank=True, help_text="The scheme the concept belongs to."
     )
 
-    class Meta(AbstractDatasetProperty.Meta):
+    class Meta(AbstractBaseModel.Meta):
         abstract = True
 
     def __str__(self):

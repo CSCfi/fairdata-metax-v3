@@ -483,7 +483,7 @@ def test_aggregation_soft_deleted_actor(
         f"/v3/datasets/{dataset_id}", actors_json, content_type="application/json"
     )
     assert res.status_code == 200, res.data
-    assert DatasetActor.all_objects.count() == 2
+    assert DatasetActor.all_objects.count() == 1
     assert DatasetActor.available_objects.count() == 1
 
     # Aggregates should not return soft deleted DatasetActor organizations

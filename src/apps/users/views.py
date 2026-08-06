@@ -151,6 +151,8 @@ class UserViewSet(CommonReadOnlyModelViewSet):
             logger.info(
                 f"Permantently deleted {dataset_count - new_dataset_count} datasets created by user {user}"
             )
+            # TODO: Cleanup orphaned objects and remove
+            # creates_orphans from test_users_view_delete_data_flush
         else:
             from apps.core.models import Dataset
 
@@ -172,6 +174,8 @@ class UserViewSet(CommonReadOnlyModelViewSet):
         if user == request.user:
             return Response(_("Deleting self is not allowed."), status=status.HTTP_403_FORBIDDEN)
 
+        # TODO: Cleanup orphaned objects and remove
+        # creates_orphans from test_users_view_delete_data_flush
         user.delete(soft=False)  # cascade delete will remove datasets and their linked filesets
         logger.info(f"Permanently deleted user {user}")
         return Response(status=status.HTTP_204_NO_CONTENT)

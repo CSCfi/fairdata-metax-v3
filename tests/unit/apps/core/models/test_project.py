@@ -3,7 +3,10 @@ from rest_framework import serializers
 
 from apps.core.serializers import ProjectModelSerializer
 
-pytestmark = [pytest.mark.django_db]
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.creates_orphans,
+]
 
 
 @pytest.fixture

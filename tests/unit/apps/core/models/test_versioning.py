@@ -13,6 +13,7 @@ from apps.core.factories import (
     PublishedDatasetFactory,
 )
 from apps.core.models import Dataset, DatasetVersions
+from apps.core.models.access_rights import AccessRights
 
 pytestmark = [pytest.mark.django_db, pytest.mark.dataset, pytest.mark.versioning]
 
@@ -56,7 +57,9 @@ def test_create_new_version(language, theme, dataset):
 
 def test_edit_new_version(dataset_with_foreign_keys):
     lic1 = DatasetLicenseFactory()
+    dataset_with_foreign_keys.access_rights.delete()  # avoid leaving access_rights orphaned
     dataset_with_foreign_keys.access_rights = AccessRightsFactory(license=[lic1])
+    dataset_with_foreign_keys.save()
     old_version = dataset_with_foreign_keys
     new_version = Dataset.create_copy(dataset_with_foreign_keys)
     lic2 = DatasetLicenseFactory()
@@ -97,6 +100,7 @@ def test_other_versions(dataset):
     assert first.created < second.created < third.created
 
 
+@pytest.mark.creates_orphans
 def test_draft_of_dataset_versions():
     dataset = PublishedDatasetFactory()
     with pytest.raises(ValueError) as ec:

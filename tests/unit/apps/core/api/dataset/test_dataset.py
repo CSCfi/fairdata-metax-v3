@@ -10,10 +10,24 @@ from rest_framework.reverse import reverse
 from tests.utils import assert_nested_subdict, matchers
 from watson.models import SearchEntry
 
+from apps.actors.models import Actor
+from apps.common.models import AbstractChildProperty
 from apps.core import factories
-from apps.core.factories import DatasetFactory, MetadataProviderFactory, DataCatalogFactory
+from apps.core.factories import DataCatalogFactory, DatasetFactory, MetadataProviderFactory
 from apps.core.models import OtherIdentifier
+from apps.core.models.access_rights import AccessRights
 from apps.core.models.catalog_record.dataset import Dataset
+from apps.core.models.catalog_record.related import (
+    DatasetActor,
+    DatasetProject,
+    EntityRelation,
+    Funder,
+    Funding,
+    RemoteResource,
+    Temporal,
+)
+from apps.core.models.concepts import DatasetLicense, GeoLocation, Spatial
+from apps.core.models.provenance import Provenance
 from apps.files.factories import FileStorageFactory
 from apps.users.factories import AdminOrganizationFactory
 
@@ -409,7 +423,7 @@ def test_dataset_patch_maximal_and_minimal(
     admin_client, dataset_maximal_json, reference_data, data_catalog
 ):
     res = admin_client.post("/v3/datasets", dataset_maximal_json, content_type="application/json")
-    assert res.status_code == 201
+    assert res.status_code == 201, res.data
     maximal_data = res.json()
 
     minimal_json = {
@@ -1034,8 +1048,8 @@ def test_dataset_license_update(admin_client, dataset_a_json):
     assert new_lic1.description == lic1_json["description"]
     assert new_lic2.id == lic2.id
     assert new_lic2.description == lic3_json["description"]
-    lic3.refresh_from_db()
-    assert lic3.removed
+    with pytest.raises(DatasetLicense.DoesNotExist):
+        lic3.refresh_from_db()
 
 
 @pytest.mark.usefixtures("data_catalog", "reference_data")
@@ -1262,3 +1276,47 @@ def test_list_datasets_head(admin_client, dataset_a, dataset_b):
     res = admin_client.head(reverse("dataset-list"))
     assert res.status_code == 200
     assert res.text is ""
+
+
+def test_dataset_clean_orphans(admin_client, dataset_maximal_json, reference_data, data_catalog):
+    dataset_maximal_json["state"] = "draft"
+    res = admin_client.post("/v3/datasets", dataset_maximal_json, content_type="application/json")
+    assert res.status_code == 201, res.data
+
+    model: AbstractChildProperty
+    models = [
+        DatasetActor,
+        AccessRights,
+        DatasetLicense,
+        Spatial,
+        Provenance,
+        EntityRelation,
+        GeoLocation,
+        RemoteResource,
+        OtherIdentifier,
+        Temporal,
+        DatasetProject,
+        Funding,
+        Funder,
+    ]
+    for model in models:
+        assert model.objects.exists()
+
+    patch = {
+        "spatial": [],
+        "access_rights": None,
+        "provenance": [],
+        "relation": [],
+        "remote_resources": [],
+        "other_identifiers": [],
+        "actors": [],
+        "temporal": [],
+        "projects": [],
+    }
+    res = admin_client.patch(
+        f"/v3/datasets/{res.data['id']}", patch, content_type="application/json"
+    )
+    assert res.status_code == 200, res.data
+
+    for model in models:
+        assert not model.all_objects.exists()

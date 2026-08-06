@@ -8,7 +8,7 @@ from django.utils.safestring import SafeString
 from polymorphic.admin import PolymorphicChildModelAdmin, PolymorphicParentModelAdmin
 from rest_framework.reverse import reverse
 
-from apps.common.admin import AbstractDatasetPropertyBaseAdmin, CommonAdmin
+from apps.common.admin import AbstractBaseModelAdmin, CommonAdmin
 
 # Register your models here.
 from apps.common.helpers import is_valid_uuid
@@ -94,7 +94,7 @@ class FileStorageFilter(admin.SimpleListFilter):
 
 
 @admin.register(File)
-class FileAdmin(AbstractDatasetPropertyBaseAdmin):
+class FileAdmin(AbstractBaseModelAdmin):
     list_display = ("storage_identifier", "pathname", "storage_service", "csc_project")
     autocomplete_fields = ["pas_compatible_file", "characteristics"]
     ordering = ["storage_id", "directory_path", "filename"]
@@ -174,7 +174,7 @@ class FileAdmin(AbstractDatasetPropertyBaseAdmin):
 
 
 @admin.register(FileStorage)
-class FileStorageAdmin(AbstractDatasetPropertyBaseAdmin, PolymorphicParentModelAdmin):
+class FileStorageAdmin(AbstractBaseModelAdmin, PolymorphicParentModelAdmin):
     list_display = ("id", "storage_service", "csc_project")
 
     def get_readonly_fields(self, request, obj=None):
@@ -200,7 +200,7 @@ class FileStorageForm(ModelForm):
                 self.fields[field].required = True
 
 
-class FileStorageProxyAdmin(AbstractDatasetPropertyBaseAdmin, PolymorphicChildModelAdmin):
+class FileStorageProxyAdmin(AbstractBaseModelAdmin, PolymorphicChildModelAdmin):
     base_form = FileStorageForm
 
     readonly_fields = ("file_count", "project_root")
@@ -226,7 +226,7 @@ class FileStorageProxyAdmin(AbstractDatasetPropertyBaseAdmin, PolymorphicChildMo
                 if self.model.__name__ == classname
             ]
             kwargs["choices"] = ((storage, storage) for storage in storages)
-        return super(AbstractDatasetPropertyBaseAdmin, self).formfield_for_choice_field(
+        return super(AbstractBaseModelAdmin, self).formfield_for_choice_field(
             db_field, request, **kwargs
         )
 

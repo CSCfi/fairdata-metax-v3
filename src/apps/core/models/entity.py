@@ -4,12 +4,12 @@ from django.utils.translation import gettext as _
 
 from apps.common.copier import ModelCopier
 from apps.common.helpers import single_translation
-from apps.common.models import AbstractBaseModel
+from apps.common.models import AbstractBaseModel, AbstractChildProperty
 
 from .concepts import ResourceType
 
 
-class Entity(AbstractBaseModel):
+class Entity(AbstractChildProperty):
     """An entity related to the dataset or provenance.
 
     Source: http://www.w3.org/ns/prov#Entity
@@ -39,5 +39,5 @@ class Entity(AbstractBaseModel):
         else:
             return str(self.id)
 
-    class Meta(AbstractBaseModel.Meta):
+    class Meta(AbstractChildProperty.Meta):
         verbose_name_plural = "Entities"

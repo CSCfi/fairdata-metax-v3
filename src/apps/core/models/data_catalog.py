@@ -9,7 +9,7 @@ from django.db import models
 from django.utils.translation import gettext as _
 from simple_history.models import HistoricalRecords
 
-from apps.common.models import AbstractBaseModel, AbstractDatasetProperty
+from apps.common.models import AbstractBaseModel
 from apps.core.models.concepts import Language
 from apps.core.permissions import DataCatalogAccessPolicy
 from apps.users.models import MetaxUser
@@ -208,7 +208,7 @@ class DataCatalog(AbstractBaseModel):
         return perms_cache[user.id]
 
 
-class CatalogHomePage(AbstractDatasetProperty):
+class CatalogHomePage(AbstractBaseModel):
     """A homepage of the catalog (a public Web document usually available in HTML).
 
     RDF Property: foaf:homepage
@@ -223,6 +223,11 @@ class CatalogHomePage(AbstractDatasetProperty):
 
     """
 
+    url = models.URLField(
+        max_length=512,
+        help_text="valid url to the property definition",
+    )
+    title = HStoreField(help_text='example: {"en":"title", "fi":"otsikko"}')
     history = HistoricalRecords()
 
 

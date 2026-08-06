@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
+from apps.core.models.access_rights import AccessRights
 from tests.utils import matchers
 
 from apps.common.serializers.fields import PrivateEmailValue
@@ -144,6 +145,7 @@ def test_get_dataset_in_cache_modified(dataset_cache, admin_client, dataset_a_js
 @pytest.mark.usefixtures("data_catalog", "reference_data")
 def test_cache_update_files_on_draft_merge(dataset_cache, admin_client, dataset_a_json, file_tree):
     """When files are added in draft merge, the cached dataset should have the new files."""
+
     dataset_a_json["title"] = {"en": "Old title"}
     res = admin_client.post("/v3/datasets", dataset_a_json, content_type="application/json")
     assert res.status_code == 201, res.data
@@ -154,6 +156,9 @@ def test_cache_update_files_on_draft_merge(dataset_cache, admin_client, dataset_
         f"/v3/datasets/{dataset_id}/create-draft", content_type="application/json"
     )
     assert res.status_code == 201, res.data
+
+    # Draft and published dataset have their own access rights
+    assert AccessRights.all_objects.count() == 2
 
     draft_id = res.data["id"]
     res = admin_client.patch(
@@ -182,3 +187,6 @@ def test_cache_update_files_on_draft_merge(dataset_cache, admin_client, dataset_
     cached_item = dataset_cache.get(dataset_id)
     assert cached_item["title"] == {"en": "Updated title"}
     assert cached_item["fileset"]["total_files_count"] == 8
+
+    # Old access rights should be discarded
+    assert AccessRights.all_objects.count() == 1

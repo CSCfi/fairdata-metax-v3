@@ -48,9 +48,7 @@
         "external_identifier": null,
         "name": "Unexisting Entity"
       },
-      "roles": [
-        "curator"
-      ]
+      "roles": ["curator"]
     },
     {
       "organization": {
@@ -65,9 +63,7 @@
         "external_identifier": null,
         "name": "Kuvitteellinen Henkilö"
       },
-      "roles": [
-        "creator"
-      ]
+      "roles": ["creator"]
     },
     {
       "organization": {
@@ -78,10 +74,7 @@
         "url": null
       },
       "person": null,
-      "roles": [
-        "creator",
-        "publisher"
-      ]
+      "roles": ["creator", "publisher"]
     },
     {
       "organization": {
@@ -98,9 +91,7 @@
         "external_identifier": null,
         "name": "Another person"
       },
-      "roles": [
-        "creator"
-      ]
+      "roles": ["creator"]
     }
   ],
   "data_catalog": "urn:nbn:fi:att:data-catalog-ida",
@@ -188,6 +179,10 @@
       },
       "title": {
         "en": "This thing happened"
+      },
+      "temporal": {
+        "start_date": "2023-08-11",
+        "end_date": "2024-08-11"
       }
     }
   ],
@@ -300,6 +295,46 @@
       "relation_type": {
         "url": "http://purl.org/spar/cito/cites"
       }
+    }
+  ],
+  "projects": [
+    {
+      "title": {
+        "fi": "Joku Projekti",
+        "en": "Some Project"
+      },
+      "project_identifier": "project_id",
+      "participating_organizations": [
+        {
+          "pref_label": {
+            "fi": "Project Org",
+            "en": "Project Org",
+            "und": "Project Org"
+          }
+        }
+      ],
+      "funding": [
+        {
+          "funding_identifier": "funding_id",
+          "funder": {
+            "funder_type": {
+              "pref_label": {
+                "en": "Other public funding",
+                "fi": "Muu julkinen rahoitus",
+                "und": "Muu julkinen rahoitus"
+              },
+              "url": "http://uri.suomi.fi/codelist/fairdata/funder_type/code/other-public"
+            },
+            "organization": {
+              "pref_label": {
+                "fi": "Funder Org",
+                "en": "Funder Org",
+                "und": "Funder Org"
+              }
+            }
+          }
+        }
+      ]
     }
   ]
 }

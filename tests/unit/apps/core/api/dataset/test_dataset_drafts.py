@@ -2,6 +2,8 @@ import logging
 from copy import deepcopy
 
 import pytest
+from apps.core.models.concepts import Spatial
+from apps.core.models.provenance import Provenance
 from tests.utils import assert_nested_subdict
 
 from apps.core.models.catalog_record.dataset import Dataset
@@ -128,6 +130,12 @@ def test_create_draft_by_changing_state(
 
 @pytest.mark.usefixtures("data_catalog", "reference_data")
 def test_merge_draft(admin_client, dataset_a_json, dataset_maximal_json, dataset_signal_handlers):
+    dataset_a_json["provenance"] = [
+        {
+            "description": {"en": "Some old provenance"},
+            "spatial": {"geographic_name": "nested spatial"},
+        }
+    ]
     res = admin_client.post("/v3/datasets", dataset_a_json, content_type="application/json")
     assert res.status_code == 201
     assert res.data["state"] == "published"
@@ -154,7 +162,7 @@ def test_merge_draft(admin_client, dataset_a_json, dataset_maximal_json, dataset
     res = admin_client.post(
         f"/v3/datasets/{draft_id}/publish?include_nulls=true", content_type="application/json"
     )
-    assert res.status_code == 200
+    assert res.status_code == 200, res.data
     merge_data = res.json()  # response should be the updated original dataset
     dataset_signal_handlers.assert_call_counts(created=0, updated=1)
     assert str(dataset_signal_handlers.updated.call_args.kwargs["instance"].id) == dataset_id
@@ -192,6 +200,9 @@ def test_merge_draft(admin_client, dataset_a_json, dataset_maximal_json, dataset
     # Draft has been removed
     res = admin_client.get(f"/v3/datasets/{draft_id}", content_type="application/json")
     assert res.status_code == 404
+
+    assert Spatial.all_objects.count() == 3
+    assert Provenance.all_objects.count() == 1
 
 
 def test_delete_draft(admin_client, dataset_a_json, data_catalog, reference_data):

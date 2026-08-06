@@ -203,6 +203,7 @@ def test_replace_existing_provenances(
         data["provenance"],
     )
 
-    assert Provenance.all_objects.count() == 4
+    assert Provenance.all_objects.count() == 2
+    assert Provenance.objects.count() == 2
     assert create.call_count == 0
     assert bulk_create.call_count == 1

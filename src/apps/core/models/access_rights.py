@@ -12,7 +12,7 @@ from rest_framework.exceptions import ValidationError
 from apps.common.copier import ModelCopier
 from apps.common.helpers import datetime_to_date
 from apps.common.history import SnapshotHistoricalRecords
-from apps.common.models import AbstractBaseModel
+from apps.common.models import AbstractChildProperty
 from apps.core.models.concepts import AccessType, DatasetLicense, RestrictionGrounds
 from apps.rems.rems_service import REMSService
 
@@ -33,7 +33,7 @@ class AccessTypeChoices(models.TextChoices):
     RESTRICTED = "http://uri.suomi.fi/codelist/fairdata/access_type/code/restricted"
 
 
-class AccessRights(AbstractBaseModel):
+class AccessRights(AbstractChildProperty):
     """Information about who can access the resource or an indication of its security status.
 
     RFD Property: dcterms:accessRights
@@ -97,7 +97,7 @@ class AccessRights(AbstractBaseModel):
         blank=True,
     )
 
-    class Meta(AbstractBaseModel.Meta):
+    class Meta(AbstractChildProperty.Meta):
         verbose_name_plural = "Access rights"
 
     def __str__(self):

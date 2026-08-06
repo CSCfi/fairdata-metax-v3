@@ -5,6 +5,7 @@ from django.utils import timezone
 from apps.core import factories
 from apps.core.models.access_rights import AccessTypeChoices
 from apps.core.models.catalog_record.dataset import Dataset, REMSStatus
+from apps.core.models.concepts import DatasetLicense
 from apps.refdata.models import License
 from apps.rems.models import REMSCatalogueItem, REMSLicense
 from apps.rems.rems_service import REMSService
@@ -378,9 +379,6 @@ def test_dataset_rems_application_status(settings, mock_rems, admin_client, user
 def test_dataset_rems_application_base(
     settings, mock_rems, admin_client, user_client, license_reference_data
 ):
-    dataset = factories.REMSDatasetFactory(
-        access_rights__data_access_terms={"en": "Terms here", "fi": "Ehdot tässä"}
-    )
     ref_lic = factories.DatasetLicenseFactory(
         reference=License.objects.get(
             url="http://uri.suomi.fi/codelist/fairdata/license/code/CC-BY-4.0"
@@ -389,7 +387,10 @@ def test_dataset_rems_application_base(
     custom_lic = factories.DatasetLicenseFactory(
         title={"en": "License name", "fi": "Lisenssin nimi"}, custom_url="https://license.url"
     )
-    dataset.access_rights.license.set([ref_lic, custom_lic])
+    dataset = factories.REMSDatasetFactory(
+        access_rights__data_access_terms={"en": "Terms here", "fi": "Ehdot tässä"},
+        access_rights__license=[ref_lic, custom_lic],
+    )
     service = REMSService()
     service.publish_dataset(dataset)
 
@@ -434,16 +435,16 @@ def test_dataset_rems_application_base(
 def test_dataset_rems_application_base_for_manual_approval(
     settings, mock_rems, admin_client, user_client, license_reference_data
 ):
-    dataset = factories.REMSDatasetFactory(
-        access_rights__data_access_terms={"en": "Terms here", "fi": "Ehdot tässä"},
-        access_rights__rems_approval_type="manual",
-    )
     ref_lic = factories.DatasetLicenseFactory(
         reference=License.objects.get(
             url="http://uri.suomi.fi/codelist/fairdata/license/code/CC-BY-4.0"
         )
     )
-    dataset.access_rights.license.set([ref_lic])
+    dataset = factories.REMSDatasetFactory(
+        access_rights__data_access_terms={"en": "Terms here", "fi": "Ehdot tässä"},
+        access_rights__rems_approval_type="manual",
+        access_rights__license=[ref_lic],
+    )
     service = REMSService()
     service.publish_dataset(dataset)
 

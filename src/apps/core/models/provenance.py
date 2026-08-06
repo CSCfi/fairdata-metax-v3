@@ -6,13 +6,13 @@ from django.utils.translation import gettext as _
 
 from apps.common.copier import ModelCopier
 from apps.common.helpers import ensure_instance_id, prepare_for_copy
-from apps.common.models import AbstractBaseModel, AbstractFreeformConcept
+from apps.common.models import AbstractChildProperty, AbstractFreeformConcept
 
 from .catalog_record import Dataset, DatasetActor
 from .concepts import EventOutcome, LifecycleEvent, PreservationEvent, Spatial
 
 
-class Provenance(AbstractBaseModel):
+class Provenance(AbstractChildProperty):
     """History and events of the dataset
 
     Attributes:
@@ -115,7 +115,7 @@ class VariableConcept(AbstractFreeformConcept):
     copier = ModelCopier(copied_relations=[], parent_relations=["provenancevariable"])
 
 
-class ProvenanceVariable(AbstractBaseModel):
+class ProvenanceVariable(AbstractChildProperty):
     """A variable provides the definition of a column in a rectangular data file.
 
     RDF Class: disco:Variable
