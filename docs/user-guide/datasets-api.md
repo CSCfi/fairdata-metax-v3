@@ -139,7 +139,7 @@ By default, new datasets are created as drafts and have `"state": "draft"`. Draf
 are not visible to the general public until they are published. To publish a draft dataset,
 send a `POST` request to `/v3/datasets/<id>/publish`.
 
-To create a dataset and immediately publish it in a single request, create it with `"state": "publish"`.
+To create a dataset and immediately publish it in a single request, create it with `"state": "published"`.
 The state of an existing dataset can only be changed with the dataset publishing endpoint.
 
 ### Updating published datasets
