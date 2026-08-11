@@ -904,7 +904,6 @@ dependencies = [
     { name = "pymdown-extensions" },
     { name = "pymemcache" },
     { name = "python-dateutil" },
-    { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "rdflib" },
     { name = "shapely" },
@@ -975,7 +974,6 @@ requires-dist = [
     { name = "pymdown-extensions", specifier = ">=10.16.1,<11" },
     { name = "pymemcache", specifier = ">=4.0.0,<5" },
     { name = "python-dateutil", specifier = ">=2.8.2,<3" },
-    { name = "python-dotenv", specifier = ">=1.2.1,<2" },
     { name = "pyyaml", specifier = ">=6.0.3,<7" },
     { name = "rdflib", specifier = ">=7.4.0,<8" },
     { name = "shapely", specifier = ">=2.1.2,<3" },
@@ -1264,7 +1262,7 @@ name = "jinxed"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ansicon", marker = "sys_platform == 'win32'" },
+    { name = "ansicon" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cb/eb/8821ce6e7386e96355f2c6be83944925b4a0870572896fd33a4e61b8aa5a/jinxed-2.0.0.tar.gz", hash = "sha256:64b960b8f8d9966e1b2e7cb57ea2b1aa0a8d7e68045b96dc7ef58201e43a1209", size = 127118, upload-time = "2026-05-08T21:25:25.917Z" }
 wheels = [

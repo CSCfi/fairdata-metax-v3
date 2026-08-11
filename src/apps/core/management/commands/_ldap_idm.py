@@ -1,8 +1,9 @@
-from ldap3 import Server, Connection, ALL, SIMPLE, SAFE_SYNC, AUTO_BIND_NO_TLS
 import os
-from dotenv import load_dotenv
 
-load_dotenv()
+import environs
+from ldap3 import ALL, AUTO_BIND_NO_TLS, SAFE_SYNC, SIMPLE, Connection, Server
+
+environs.env.read_env()
 
 
 class LdapIdm:

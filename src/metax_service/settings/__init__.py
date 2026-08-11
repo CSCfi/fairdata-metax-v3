@@ -8,10 +8,10 @@ To change settings file:
 
 from os import environ
 
-from dotenv import load_dotenv
+import environs
 from split_settings.tools import include, optional
 
-load_dotenv()
+environs.env.read_env()
 # Managing environment via DJANGO_ENV variable:
 environ.setdefault("DJANGO_ENV", "development")
 ENV = environ["DJANGO_ENV"]
@@ -26,8 +26,9 @@ base_settings = [
     "components/tasks.py",
     "components/rems.py",
     "components/download.py",
-    "environments/{0}.py".format(ENV),
+    f"environments/{ENV}.py",
     optional("local.py"),  # Local settings, not committed to git
 ]
 # Include settings:
 include(*base_settings)
+
