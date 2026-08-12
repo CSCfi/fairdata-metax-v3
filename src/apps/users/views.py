@@ -1,4 +1,5 @@
 import logging
+from typing import ClassVar
 
 from django.contrib.auth import get_user_model, logout
 from django.shortcuts import redirect
@@ -17,9 +18,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.common.responses import HttpResponseSeeOther
+from apps.common.serializers.lazy import LazyInstanceSaver
 from apps.common.serializers.serializers import FlushQueryParamsSerializer
 from apps.common.views import CommonReadOnlyModelViewSet
+from apps.core.models.catalog_record.dataset import Dataset
 from apps.users.authentication import SSOAuthentication
+from apps.users.models import MetaxUser
 from apps.users.permissions import UsersViewAccessPolicy
 from apps.users.serializers import (
     AuthenticatedUserInfoSerializer,
@@ -134,7 +138,26 @@ class UserViewSet(CommonReadOnlyModelViewSet):
     serializer_class = UserInfoSerializer
     lookup_field = "username"
     access_policy = UsersViewAccessPolicy
-    query_serializers = [{"action": "delete_data", "class": FlushQueryParamsSerializer}]
+    query_serializers: ClassVar = [{"action": "delete_data", "class": FlushQueryParamsSerializer}]
+
+    def _flush_user_datasets(self, user: MetaxUser):
+        """Hard delete user datasets and dataset child properties that would be orphaned."""
+
+        # Cleanup dataset properties that would be orphaned
+        datasets = Dataset.all_objects.filter(metadata_owner__user=user).prefetch_related(
+            *Dataset.common_prefetch_fields
+        )
+        dataset_count = datasets.count()
+        to_delete = set(datasets)
+        for dataset in datasets:
+            dataset.collect_deletions(to_delete=to_delete)
+        to_delete -= set(datasets) # use separate hard delete for datasets
+
+        saver = LazyInstanceSaver()
+        saver.add_delete(*to_delete)
+        saver.save()
+        datasets.delete()
+        logger.info(f"Permanently deleted {dataset_count} datasets created by user {user}")
 
     @action(detail=True, methods=["delete"], url_path="data")
     def delete_data(self, request, *args, **kwargs):
@@ -142,17 +165,9 @@ class UserViewSet(CommonReadOnlyModelViewSet):
         logger.info(
             f"Deleting data for user {username} on the request of user: {request.user.username}"
         )
-
         user = self.get_object()
         if self.query_params["flush"]:
-            dataset_count = user.metadataprovider_set(manager="all_objects").count()
-            user.metadataprovider_set(manager="all_objects").all().delete()
-            new_dataset_count = user.metadataprovider_set(manager="all_objects").count()
-            logger.info(
-                f"Permantently deleted {dataset_count - new_dataset_count} datasets created by user {user}"
-            )
-            # TODO: Cleanup orphaned objects and remove
-            # creates_orphans from test_users_view_delete_data_flush
+            self._flush_user_datasets(user)
         else:
             from apps.core.models import Dataset
 
@@ -174,8 +189,7 @@ class UserViewSet(CommonReadOnlyModelViewSet):
         if user == request.user:
             return Response(_("Deleting self is not allowed."), status=status.HTTP_403_FORBIDDEN)
 
-        # TODO: Cleanup orphaned objects and remove
-        # creates_orphans from test_users_view_delete_data_flush
-        user.delete(soft=False)  # cascade delete will remove datasets and their linked filesets
+        self._flush_user_datasets(user)
+        user.delete(soft=False)
         logger.info(f"Permanently deleted user {user}")
         return Response(status=status.HTTP_204_NO_CONTENT)

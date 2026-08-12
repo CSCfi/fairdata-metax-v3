@@ -91,7 +91,6 @@ class LazyableModelSerializer(serializers.ModelSerializer):
             instance = self.Meta.model(**validated_data)
             saver.add_upsert(self, instance)  # Instance will be saved later
             return instance
-
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
@@ -100,4 +99,5 @@ class LazyableModelSerializer(serializers.ModelSerializer):
             for attr, value in validated_data.items():
                 setattr(instance, attr, value)
             saver.add_upsert(self, instance)  # Instance will be saved later
+            return instance
         return super().update(instance, validated_data)

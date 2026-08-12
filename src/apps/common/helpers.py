@@ -1,5 +1,6 @@
 import copy
 import csv
+from functools import cache
 import io
 import logging
 import pickle
@@ -12,7 +13,7 @@ from collections.abc import Hashable
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone as tz
 from textwrap import dedent
-from typing import ContextManager, Dict, Generator, Iterable, List, Optional
+from typing import ContextManager, Dict, Generator, Iterable, List, Optional, TypeVar
 from urllib.parse import SplitResult, parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from django.contrib.gis.geos import GEOSGeometry
 from django.contrib.gis.geos.error import GEOSException
@@ -665,6 +666,7 @@ def parse_csv_string(string: str) -> list:
     reader = csv.reader([string], delimiter=",", quotechar='"', escapechar="\\")
     return next(reader)
 
+
 def to_csv_string(lst: list) -> str:
     """Convert list to comma-separated string."""
     output = io.StringIO()
@@ -685,3 +687,17 @@ def is_reverse_relation(field: models.Field) -> bool:
     return field.is_relation and not (
         field.concrete or (field.many_to_many and not field.auto_created)
     )
+
+
+@cache
+def concrete_subclasses[M: models.Model](model: type[M]) -> set[type[M]]:
+    """Return all non-abstract subclasses of `model`, recursively."""
+    result = set()
+
+    for subclass in model.__subclasses__():
+        if not subclass._meta.abstract:
+            result.add(subclass)
+
+        result.update(concrete_subclasses(subclass))
+
+    return result

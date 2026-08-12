@@ -18,6 +18,7 @@ from django.dispatch import receiver
 from django.test.client import Client
 from rest_framework.test import APIClient, RequestsClient
 
+from apps.common.helpers import concrete_subclasses
 from apps.common.models import AbstractChildProperty
 from apps.core import factories
 from apps.core.models.contract import Contract
@@ -27,7 +28,6 @@ from apps.files import factories as files_factories
 from apps.rems.mocks import MockREMS
 from apps.users.factories import AdminOrganizationFactory, MetaxUserFactory
 from apps.users.models import AdminOrganization, MetaxUser
-from tests.utils import concrete_subclasses
 
 
 def pytest_addoption(parser):

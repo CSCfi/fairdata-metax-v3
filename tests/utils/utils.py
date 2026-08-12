@@ -116,20 +116,3 @@ def normalize_datetime_str(dt: str):
     """Round datetime string to seconds, return result in isoformat with Z for +00:00."""
     t = ensure_datetime(dt)
     return t.replace(microsecond=0).isoformat().replace("+00:00", "Z")
-
-
-M = TypeVar("M", bound=models.Model)
-
-
-@cache
-def concrete_subclasses(model: type[M]) -> set[type[M]]:
-    """Return all non-abstract subclasses of `model`, recursively."""
-    result = set()
-
-    for subclass in model.__subclasses__():
-        if not subclass._meta.abstract:
-            result.add(subclass)
-
-        result.update(concrete_subclasses(subclass))
-
-    return result
