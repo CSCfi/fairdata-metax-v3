@@ -1,6 +1,7 @@
 import logging
 from uuid import UUID
 
+from django.http import Http404
 import requests
 from django.conf import settings
 from django.db.models import Q
@@ -11,10 +12,14 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.views import APIView, PermissionDenied, Response
 
 from apps.common.exceptions import ServiceUnavailableError
+from apps.common.helpers import is_valid_uuid
 from apps.core.models.catalog_record.dataset import Dataset
 from apps.core.permissions import DatasetAccessPolicy
 from apps.download.models import Share
-from apps.download.serializers import AuthorizationBodySerializer, AuthorizationResponseSerializer
+from apps.download.serializers import (
+    AuthorizationBodySerializer,
+    AuthorizationResponseSerializer,
+)
 from apps.download.session import DownloadSession
 
 logger = logging.getLogger(__name__)
@@ -40,14 +45,16 @@ class DownloadStatusView(APIView):
         return Response(resp.json())
 
 
-class DownloadAuthorizeView(APIView):
-    """Download authorization."""
+class DatasetDownloadAPIView(APIView):
+    """API view base class with download permission check for dataset."""
 
     @property
     def access_policy(self) -> DatasetAccessPolicy:
         return DatasetAccessPolicy()
 
-    def check_dataset_permissions(self, dataset_id: UUID) -> Dataset:
+    def check_dataset_permissions(self, dataset_id: UUID | str) -> Dataset:
+        if not is_valid_uuid(dataset_id):
+            raise Http404
         queryset = self.access_policy.scope_queryset(
             self.request, Dataset.objects.filter(id=dataset_id)
         )
@@ -62,6 +69,34 @@ class DownloadAuthorizeView(APIView):
             raise PermissionDenied("You do not have permission to download this dataset")
 
         return dataset
+
+
+class DownloadAvailableView(DatasetDownloadAPIView):
+    """Download status."""
+
+    def get_message(self, resp: requests.Response) -> str:
+        try:
+            return resp.json()
+        except (requests.JSONDecodeError, TypeError, KeyError):
+            return resp.text
+
+    def get(self, request, *args, **kwargs):
+        """Return status of the download service."""
+        check_download_enabled(request)
+        dataset_pk = kwargs["dataset_pk"]
+        self.check_dataset_permissions(dataset_pk)
+        host = settings.DOWNLOAD_HOST
+        url = f"{host}/api/available/{dataset_pk}"
+        resp = requests.get(url)
+
+        if resp.status_code not in [200, 404]:
+            raise ServiceUnavailableError()
+
+        return Response(self.get_message(resp), status=resp.status_code)
+
+
+class DownloadAuthorizeView(DatasetDownloadAPIView):
+    """Download authorization."""
 
     def check_scope(self, dataset: Dataset, scope: str) -> None:
         """Validate that scope matches a file in the dataset."""

@@ -4,7 +4,7 @@ from rest_framework_nested import routers
 
 from apps.actors.views import OrganizationViewSet
 from apps.core import views as core_views
-from apps.download.views import DownloadAuthorizeView, DownloadStatusView
+from apps.download.views import DownloadAuthorizeView, DownloadAvailableView, DownloadStatusView
 from apps.files.views import DirectoryViewSet, FileCharacteristicsViewSet, FileViewSet
 from apps.refdata.models import reference_data_models
 from apps.refdata.views import get_viewset_for_model
@@ -43,7 +43,9 @@ router.register(
 
 router.register(r"migrated-datasets", core_views.LegacyDatasetViewSet, basename="migrated-dataset")
 
-router.register(r"schema-extensions", core_views.SchemaExtensionViewSet, basename="schema-extension")
+router.register(
+    r"schema-extensions", core_views.SchemaExtensionViewSet, basename="schema-extension"
+)
 
 router.register(
     r"statistics/organization-statistics",
@@ -74,11 +76,11 @@ for model in reference_data_models:
 # REMS app
 router.register(r"rems/applications", REMSApplicationsViewSet, basename="rems-applications")
 
-# # Download app
-
+# Download app
 urlpatterns = [
     path("download/authorize", DownloadAuthorizeView.as_view()),
     path("download/status", DownloadStatusView.as_view()),
+    re_path("download/available/(?P<dataset_pk>[^/.]+)", DownloadAvailableView.as_view()),
 ]
 
 
