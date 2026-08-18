@@ -601,3 +601,22 @@ class DatasetMetricsFactory(factory.django.DjangoModelFactory):
 class TemporalFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = models.Temporal
+
+
+class SchemaExtensionFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = models.SchemaExtension
+
+    title = factory.Dict({"en": factory.Sequence(lambda n: f"Schema Extension {n}")})
+    description = factory.Dict({"en": "A test schema extension"})
+    schema_group = factory.Sequence(lambda n: f"test-group-{n}")
+    version = 1
+    schema_json = factory.Dict(
+        {
+            "type": "object",
+            "properties": {
+                "text_field": {"type": "string"},
+                "int_field": {"type": "integer"},
+            },
+        }
+    )

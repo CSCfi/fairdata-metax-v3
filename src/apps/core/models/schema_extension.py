@@ -15,6 +15,15 @@ class SchemaExtension(AbstractBaseModel):
 
     deprecated = models.DateTimeField(null=True, blank=True)
 
+    @classmethod
+    def get_active_for_group(cls, schema_group: str) -> "SchemaExtension | None":
+        """Return the latest non-deprecated version in a schema_group."""
+        return (
+            cls.objects.filter(schema_group=schema_group, deprecated__isnull=True)
+            .order_by("-version")
+            .first()
+        )
+
     class Meta:
         unique_together = ("schema_group", "version")
         ordering = ["created"]

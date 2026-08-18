@@ -46,3 +46,4 @@ from .preservation import Preservation
 from .project_statistics import ProjectStatistics
 from .provenance import Provenance, ProvenanceVariable
 from .schema_extension import SchemaExtension
+from .schema_extension_field_value import SchemaExtensionFieldValue
