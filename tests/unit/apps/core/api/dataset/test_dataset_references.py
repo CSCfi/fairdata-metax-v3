@@ -3,14 +3,16 @@ import uuid
 
 import pytest
 
-from apps.core.factories import DatasetFactory, EntityRelationFactory, PublishedDatasetFactory
+from apps.core.factories import (
+    DatasetFactory,
+    EntityRelationFactory,
+    PublishedDatasetFactory,
+)
 from apps.core.models import OtherIdentifier
 
 logger = logging.getLogger(__name__)
 
 pytestmark = [pytest.mark.django_db, pytest.mark.dataset]
-
-import uuid
 
 
 def test_dataset_references(admin_client, subtests):
@@ -29,6 +31,8 @@ def test_dataset_references(admin_client, subtests):
         "doi_http": "http://doi.org/10.23729/something",
         "doi_https": "https://doi.org/10.23729/something",
         "other_doi": "doi:10.23729/other_doi",
+        "urn_http": "http://urn.fi/urn:someurn",
+        "urn_https": "https://urn.fi/urn:someurn",
         "other_urn": "urn:someurn",
     }
     related_datasets = {
@@ -65,6 +69,7 @@ def test_dataset_references(admin_client, subtests):
         assert not any(
             reference for reference in data if reference["referenced_by"]["id"] == str(draft.id)
         )
+
 
 def test_dataset_draft_references(admin_client):
     dataset = DatasetFactory(persistent_identifier=None)

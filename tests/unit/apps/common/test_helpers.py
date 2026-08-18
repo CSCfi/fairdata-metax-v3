@@ -9,6 +9,7 @@ from apps.common.helpers import (
     get_sql,
     merge_sets,
     normalize_doi,
+    normalize_urn,
     uuid7,
     get_geometry_bounds,
     split_geometry_long_edges,
@@ -72,6 +73,12 @@ def test_normalize_doi():
     assert normalize_doi("12.345/67") is None
 
 
+def test_normalize_urn():
+    assert normalize_urn("urn:nbn:fi:fd-something") == "urn:nbn:fi:fd-something"
+    assert normalize_urn("http://urn.fi/urn:nbn:fi:fd-something") == "urn:nbn:fi:fd-something"
+    assert normalize_urn("https://urn.fi/urn:nbn:fi:fd-something") == "urn:nbn:fi:fd-something"
+
+
 def test_uuid7():
     """Test UUIDv7 value remains unchanged between `uuid` and `fastuuid` libraries."""
     std_id: uuid.UUID = uuid7()
@@ -97,15 +104,12 @@ def test_get_geometry_bounds():
 
 
 def test_split_geometry_long_edges():
-    wkt = "LINESTRING (-90 0, 90 0)" # len >= 180, should split
+    wkt = "LINESTRING (-90 0, 90 0)"  # len >= 180, should split
     assert split_geometry_long_edges(GEOSGeometry(wkt)).wkt == "LINESTRING (-90 0, 0 0, 90 0)"
     assert split_geometry_long_edges(shapely.from_wkt(wkt)).wkt == "LINESTRING (-90 0, 0 0, 90 0)"
 
+
 def test_split_geometry_long_edges_no_split():
-    wkt = "LINESTRING (-80 0, 80 0)" # len < 180, no need to split
+    wkt = "LINESTRING (-80 0, 80 0)"  # len < 180, no need to split
     assert split_geometry_long_edges(GEOSGeometry(wkt)).wkt == "LINESTRING (-80 0, 80 0)"
     assert split_geometry_long_edges(shapely.from_wkt(wkt)).wkt == "LINESTRING (-80 0, 80 0)"
-
-
-
-

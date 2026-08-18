@@ -574,17 +574,31 @@ def pickle_deepcopy(value):
 
 
 doi_re = re.compile(r"(https://doi.org/|http://doi.org/|doi:)?(?P<identifier>10\..*)")
+urn_re = re.compile(r"(https://urn.fi/urn:|http://urn.fi/urn:|urn:)(?P<identifier>.*)")
 
 
-def normalize_doi(identifier: str) -> Optional[str]:
+def normalize_doi(identifier: str) -> str | None:
     """If identifier looks like it could be a DOI, return it in "doi:..." format."""
     if match := doi_re.match(identifier):
         return f"doi:{match.group('identifier')}"
     return None
 
 
+def normalize_urn(identifier: str) -> str | None:
+    """If identifier looks like it could be an URN, return it in "urn:..." format."""
+    if match := urn_re.match(identifier):
+        return f"urn:{match.group('identifier')}"
+    return None
+
+
 def get_identifier_variations(identifier: str) -> list[str] | None:
     """List alternative ways to express the same identifier."""
+    if urn := normalize_urn(identifier):
+        return [
+            urn,
+            f"http://urn.fi/{urn}",
+            f"https://urn.fi/{urn}",
+        ]
     if doi := normalize_doi(identifier):
         suffix = doi[4:]
         return [
