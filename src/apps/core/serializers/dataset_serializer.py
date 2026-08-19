@@ -51,7 +51,10 @@ from apps.core.serializers.dataset_allowed_actions import DatasetAllowedActionsS
 from apps.core.serializers.dataset_metrics_serializer import DatasetMetricsSerializer
 from apps.core.serializers.dataset_user_roles import DatasetUserRolesSerializer
 from apps.core.serializers.metadata_provider_serializer import MetadataProviderModelSerializer
-from apps.core.serializers.preservation_serializers import PreservationModelSerializer
+from apps.core.serializers.preservation_serializers import (
+    PreservationModelSerializer,
+    ReadyForPASModelSerializer,
+)
 from apps.core.serializers.project_serializer import ProjectModelSerializer
 from apps.core.serializers.dataset_sensitivity_serializer import DatasetDataSensitivitySerializer
 
@@ -212,6 +215,7 @@ class DatasetSerializer(CommonNestedModelSerializer, SerializerCacheSerializer):
         choices=GeneratedPIDType.choices, required=False, allow_null=True
     )
     pid_generated_by_fairdata = serializers.BooleanField(read_only=True)
+    ready_for_pas = ReadyForPASModelSerializer(read_only=True)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -359,6 +363,13 @@ class DatasetSerializer(CommonNestedModelSerializer, SerializerCacheSerializer):
                 metadata_owner["user"] = metadata_owner["user"].value
             else:
                 metadata_owner.pop("user")
+
+        ready_for_pas = ret.get("ready_for_pas")
+        if ready_for_pas and ready_for_pas.get("approver"):
+            if has_edit_permission:
+                ready_for_pas["approver"] = ready_for_pas["approver"].value
+            else:
+                ready_for_pas.pop("approver")
 
     def handle_access_rights_private_fields(self, instance: Dataset, ret: dict):
         access_rights = ret.get("access_rights")
@@ -526,6 +537,7 @@ class DatasetSerializer(CommonNestedModelSerializer, SerializerCacheSerializer):
             "temporal",
             "theme",
             "title",
+            "ready_for_pas",
             *read_only_fields,
         )
         # Fields only writable by PAS
@@ -914,7 +926,6 @@ class DatasetAggregationQueryParamsSerializer(serializers.Serializer):
             raise serializers.ValidationError("Invalid value")
         return value
 
-    # OneOf
     class Meta:
         validators = [
             OneOf(

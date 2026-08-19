@@ -6,8 +6,9 @@ from django.db.models import Q
 from django.utils.translation import gettext as _
 
 from apps.common.copier import ModelCopier
-from apps.common.models import AbstractBaseModel
+from apps.common.models import AbstractBaseModel, AbstractChildProperty
 from apps.core.models.contract import Contract
+from apps.users.models import MetaxUser
 
 
 class Preservation(AbstractBaseModel):
@@ -95,10 +96,20 @@ class Preservation(AbstractBaseModel):
 
     class Meta(AbstractBaseModel.Meta):
         constraints = [
-            # Dataset that enters the preservation process must have a
-            # contract
+            # Dataset that enters the preservation process must have a contract
             models.CheckConstraint(
                 condition=Q(state__lt=0) | Q(contract_id__isnull=False),
                 name="%(app_label)s_%(class)s_has_valid_contract",
             )
         ]
+
+
+class ReadyForPAS(AbstractChildProperty):
+    """Allows specifying drafts as ready for the preservation process."""
+
+    copier = ModelCopier(copied_relations=[], parent_relations=["dataset"])
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    draft_for_pas = models.DateTimeField(null=True, blank=True)
+    approved = models.DateTimeField(null=True, blank=True)
+    approver = models.ForeignKey(MetaxUser, on_delete=models.SET_NULL, null=True, blank=True)

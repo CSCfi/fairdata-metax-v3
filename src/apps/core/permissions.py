@@ -17,6 +17,7 @@ class DatasetAccessPolicy(BaseAccessPolicy):
                 "new_version",
                 "create_draft",
                 "publish",
+                "set_ready_for_pas",
                 "restore",
             ],
             "principal": "authenticated",
@@ -310,6 +311,7 @@ class TaskAccessPolicy(BaseAccessPolicy):
     statements = [
         {"action": "*", "principal": "admin", "effect": "allow"},
     ]
+
 
 class SchemaExtensionAccessPolicy(BaseAccessPolicy):
     """

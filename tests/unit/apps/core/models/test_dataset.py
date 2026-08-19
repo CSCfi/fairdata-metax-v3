@@ -71,6 +71,7 @@ def test_check_dataset_child_properties():
         "dataset.provenance.temporal",
         "dataset.provenance.used_entity",
         "dataset.provenance.variables",
+        "dataset.ready_for_pas",
         "dataset.relation",
         "dataset.relation.entity",
         "dataset.remote_resources",

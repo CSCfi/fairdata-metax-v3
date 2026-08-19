@@ -10,7 +10,6 @@ from rest_framework_gis.serializers import (
     GeometryField,
 )
 
-
 from apps.common.helpers import (
     InvalidCoordinates,
     split_geometry_long_edges,
@@ -208,7 +207,7 @@ class SpatialModelSerializer(CommonNestedModelSerializer):
         geolocations = data.get("geolocations")
         wkts = data.get("custom_wkt")
 
-        reference_wkt = "" # Only used when custom_wkt is not set
+        reference_wkt = ""  # Only used when custom_wkt is not set
         if not wkts and data.get("reference") and data["reference"].as_wkt:
             reference_wkt = data["reference"].as_wkt
 

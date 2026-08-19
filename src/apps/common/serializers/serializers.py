@@ -1,13 +1,7 @@
-# This file is part of the Metax API service
-#
-# Copyright 2017-2023 Ministry of Education and Culture, Finland
-#
-# :author: CSC - IT Center for Science Ltd., Espoo Finland <servicedesk@csc.fi>
-# :license: MIT
 import copy
 import logging
+from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
-from typing import Dict, Iterable, Mapping, Type
 from uuid import UUID
 
 from django.core.exceptions import FieldDoesNotExist
@@ -489,7 +483,6 @@ class NestedModelSerializer(LazyableModelSerializer):
             LazyInstanceSaver.get_from_context(self.context).add_delete(related_instance)
         else:
             related_instance.delete()  # May be soft delete
-        return None
 
     def check_lazy_transaction(self):
         """Warn if save is called outside a transaction if there are lazy serializer fields.

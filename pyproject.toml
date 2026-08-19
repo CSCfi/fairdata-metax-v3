@@ -109,3 +109,10 @@ line_length = 99
 extend_skip_glob = ["*/migrations/*"]
 combine_as_imports = true
 group_by_package = true
+
+[tool.ruff]
+ignore = [
+    "RUF012", # mutable default for class attribute
+    "BLE001", # try-except-pass
+    "S110",   # blind exception
+]

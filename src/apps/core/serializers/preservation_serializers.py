@@ -3,8 +3,11 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from apps.common.serializers.fields import IntegerChoiceField
-from apps.common.serializers.serializers import CommonModelSerializer
+from apps.common.serializers.serializers import CommonModelSerializer, StrictSerializer
+from apps.common.serializers.validators import AnyOf
 from apps.core.models import Dataset, Preservation
+from apps.core.models.preservation import ReadyForPAS
+from apps.core.serializers.metadata_provider_serializer import UsernameField
 
 
 class PreservationDatasetSerializer(CommonModelSerializer):
@@ -87,3 +90,25 @@ class PreservationModelSerializer(CommonModelSerializer):
         if "state" in validated_data and validated_data["state"] != instance.state:
             validated_data["state_modified"] = timezone.now()
         return super().update(instance, validated_data)
+
+
+class ReadyForPASModelSerializer(CommonModelSerializer):
+    """Model serializer for Preservation"""
+
+    approver = UsernameField(read_only=True)
+
+    class Meta:
+        model = ReadyForPAS
+        fields = ("draft_for_pas", "approved", "approver")
+        extra_kwargs = {
+            "approved": {"read_only": True},
+            "draft_for_pas": {"read_only": True},
+        }
+
+
+class SetReadyForPASBodySerializer(StrictSerializer):
+    draft_for_pas = serializers.BooleanField(required=False)
+    approve = serializers.BooleanField(required=False)
+
+    class Meta:
+        validators = [AnyOf(["draft", "approve"])]

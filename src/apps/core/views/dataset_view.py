@@ -64,6 +64,10 @@ from apps.core.serializers.dataset_serializer import (
     LatestVersionQueryParamsSerializer,
 )
 from apps.core.serializers.legacy_serializer import LegacyDatasetConversionValidationSerializer
+from apps.core.serializers.preservation_serializers import (
+    ReadyForPASModelSerializer,
+    SetReadyForPASBodySerializer,
+)
 from apps.core.services import MetaxV2Client, PIDMSClient
 from apps.core.views.dataset_filters import DatasetFilter
 from apps.files.models import File
@@ -583,15 +587,6 @@ class DatasetViewSet(CommonModelViewSet):
         data = service.get_user_applications_for_dataset(request.user, dataset)
         return response.Response(data, status=status.HTTP_200_OK)
 
-    @action(detail=True, methods=["post"], url_path="references")
-    def references(self, request, pk=None):
-        """List datasets that reference this dataset."""
-        dataset: Dataset = self.get_object()
-
-        ###
-
-        return response.Response(data, status=status.HTTP_201_CREATED)
-
     @list_rems_applications.mapping.post
     def create_rems_application(self, request, pk=None):
         """Create and submit dataset REMS application for logged in user."""
@@ -695,6 +690,19 @@ class DatasetViewSet(CommonModelViewSet):
         references = dataset.get_references()
         data = ReferenceSerializer(instance=references, many=True).data
         return response.Response(data, status=status.HTTP_200_OK)
+
+    @swagger_auto_schema(request_body=SetReadyForPASBodySerializer())
+    @action(detail=True, methods=["POST"], url_path="set-ready-for-pas")
+    def set_ready_for_pas(self, request, pk=None):
+        dataset: Dataset = self.get_object()
+
+        serializer = SetReadyForPASBodySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        dataset = dataset.set_ready_for_pas(**data, user=request.user)
+        out_data = self.get_serializer(dataset).data
+        dataset.signal_update()
+        return response.Response(out_data, status=status.HTTP_200_OK)
 
 
 class DatasetDirectoryViewSet(DirectoryViewSet):

@@ -1,3 +1,4 @@
+from django.utils.timezone import now
 import pytest
 from tests.utils import assert_nested_subdict, matchers
 
@@ -548,3 +549,84 @@ def test_preservation_pas_process_running(pas_client, ida_client, preservation_d
         f"/v3/datasets/{preservation_dataset['id']}", {}, content_type="application/json"
     )
     assert resp.status_code == 200
+
+
+def test_set_ready_for_pas(user_client, preservation_dataset_json):
+    del preservation_dataset_json["preservation"]
+
+    resp = user_client.post(
+        "/v3/datasets", preservation_dataset_json, content_type="application/json"
+    )
+    assert resp.status_code == 201, resp.data
+
+    id_ = resp.data["id"]
+    resp = user_client.post(
+        f"/v3/datasets/{id_}/set-ready-for-pas",
+        {
+            "draft_for_pas": True,
+            "approve": True,
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.data
+    assert resp.data["ready_for_pas"]["draft_for_pas"] is not None
+    assert resp.data["ready_for_pas"]["approved"] is not None
+    assert resp.data["ready_for_pas"]["approver"] == "test_user"
+
+    resp = user_client.post(
+        f"/v3/datasets/{id_}/set-ready-for-pas",
+        {
+            "approve": False,
+        },
+        content_type="application/json",
+    )
+    assert resp.data["ready_for_pas"]["draft_for_pas"] is not None
+    assert resp.data["ready_for_pas"].get("approved") is None
+    assert resp.data["ready_for_pas"].get("approver") is None
+
+    # Not PAS draft, not ready for PAS -> clear ready_for_pas field
+    resp = user_client.post(
+        f"/v3/datasets/{id_}/set-ready-for-pas",
+        {
+            "draft_for_pas": False,
+        },
+        content_type="application/json",
+    )
+    assert resp.data.get("ready_for_pas") is None
+
+
+def test_ready_for_pas_validate_published(user_client, preservation_dataset_json):
+    del preservation_dataset_json["preservation"]
+    actors = preservation_dataset_json.pop("actors")
+    preservation_dataset_json["state"] = "draft"
+
+    resp = user_client.post(
+        "/v3/datasets", preservation_dataset_json, content_type="application/json"
+    )
+    assert resp.status_code == 201, resp.data
+
+    id_ = resp.data["id"]
+    resp = user_client.post(
+        f"/v3/datasets/{id_}/set-ready-for-pas", {"approve": True}, content_type="application/json"
+    )
+    assert resp.status_code == 400, resp.data
+    data = resp.json()
+    assert data["ready_for_pas"]["approved"] == "Dataset needs to be ready for publication."
+    assert data["actors"] == [
+        "An actor with creator role is required.",
+        "Exactly one actor with publisher role is required.",
+    ]
+
+    resp = user_client.patch(
+        f"/v3/datasets/{id_}",
+        {"actors": actors},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.data
+
+    resp = user_client.post(
+        f"/v3/datasets/{id_}/set-ready-for-pas", {"approve": True}, content_type="application/json"
+    )
+    assert resp.status_code == 200, resp.data
+
+

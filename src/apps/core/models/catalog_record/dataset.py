@@ -40,7 +40,8 @@ from apps.core.models.concepts import (
 )
 from apps.core.models.data_catalog import DataCatalog, GeneratedPIDType
 from apps.core.models.mixins import V2DatasetMixin
-from apps.core.models.preservation import Preservation
+from apps.core.models.preservation import Preservation, ReadyForPAS
+from apps.core.permissions import DatasetAccessPolicy
 from apps.core.services.pid_ms_client import PIDMSClient, ServiceUnavailableError
 from apps.files.models import File
 from apps.rems.rems_service import REMSService
@@ -140,6 +141,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             "remote_resources",
             "relation",
             "preservation",
+            "ready_for_pas",
         ]
     )
 
@@ -171,6 +173,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         "pid_generated_by_fairdata",
         "projects",
         "provenance",
+        "ready_for_pas",
         "record_modified",
         "relation",
         "remote_resources",
@@ -279,6 +282,10 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
 
     rems_publish_error = models.TextField(null=True, blank=True)
 
+    ready_for_pas = models.OneToOneField(
+        ReadyForPAS, on_delete=models.SET_NULL, null=True, blank=True
+    )
+
     is_prefetched = False  # Should be set to True when using prefetch_related
 
     # Fields that may be requested when checking dataset editing permissions
@@ -354,6 +361,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         "relation__entity",
         "relation__relation_type",
         "relation",
+        "ready_for_pas",
         "rems_resources",
         "remote_resources__file_type",
         "remote_resources__use_category",
@@ -726,23 +734,37 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             if self.cumulative_state != self.CumulativeState.CLOSED
             else self.CumulativeState.NOT_CUMULATIVE
         )
-        new_values = dict(
-            preservation=None,
-            state=self.StateChoices.DRAFT,
-            cumulative_state=cumulative_state,
-            published_revision=0,
-            created=timezone.now(),
-            modified=timezone.now(),
-            deprecated=None,
-            persistent_identifier=None,
-            pid_generated_by_fairdata=False,
-            draft_of=None,
-            api_version=3,
-            rems_publish_error=None,
-            dataset_versions_order=None,  # Order will be determined when saving
-        )
+        new_values = {
+            "preservation": None,
+            "state": self.StateChoices.DRAFT,
+            "cumulative_state": cumulative_state,
+            "published_revision": 0,
+            "created": timezone.now(),
+            "modified": timezone.now(),
+            "deprecated": None,
+            "persistent_identifier": None,
+            "pid_generated_by_fairdata": False,
+            "draft_of": None,
+            "api_version": 3,
+            "rems_publish_error": None,
+            "dataset_versions_order": None,  # Order will be determined when saving
+            "ready_for_pas": None,
+        }
         new_values.update(kwargs)
+
+        # Defer assigning ready_for_pas until all dataset fields have been assigned.
+        # The ready_for_pas field affects dataset validation on save but
+        # reverse relations (e.g. actors) haven't been assigned yet
+        # on the first save after copying the dataset.
+        ready_for_pas = self.ready_for_pas
+        if ready_for_pas:
+            ready_for_pas = ready_for_pas.copier.copy(ready_for_pas)
+
         copy = self.copier.copy(self, new_values=new_values)
+
+        if ready_for_pas:
+            copy.ready_for_pas = ready_for_pas
+            copy.save()
         return copy
 
     def create_new_version(self) -> Self:
@@ -1132,6 +1154,41 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         self.create_snapshot()
         return self
 
+    def set_ready_for_pas(
+        self, user: MetaxUser, draft_for_pas: bool | None = None, approve: bool | None = None
+    ) -> Self:
+        """Updates the ready_for_pas values of dataset.
+
+        Fields omitted or set to None are left unchanged.
+        """
+        if (self.state == self.StateChoices.DRAFT) and self.draft_of:
+            raise ValidationError(
+                {"draft_of": "Not supported for draft changes of a published dataset."}
+            )
+
+        if self.ready_for_pas is None:
+            self.ready_for_pas = ReadyForPAS.objects.create()
+
+        now = timezone.now()
+        if draft_for_pas is True:
+            self.ready_for_pas.draft_for_pas = self.ready_for_pas.draft_for_pas or now
+        elif draft_for_pas is False:
+            self.ready_for_pas.draft_for_pas = None
+
+        if approve is True:
+            self.ready_for_pas.approved = self.ready_for_pas.approved or now
+            self.ready_for_pas.approver = self.ready_for_pas.approver or user
+        elif approve is False:
+            self.ready_for_pas.approved = None
+            self.ready_for_pas.approver = None
+
+        if self.ready_for_pas.approved:
+            self.validate_ready_for_pas()
+
+        self.ready_for_pas.save()
+        self.save()
+        return self
+
     def validate_published_access_rights(self) -> dict:
         errors = {}
         if not self.is_legacy:
@@ -1174,7 +1231,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
 
         return errors
 
-    def validate_published(self, require_pid=True):
+    def validate_published(self, require_pid=True, raise_errors=True) -> dict | None:
         """Validates that dataset is acceptable for publishing.
 
         Args:
@@ -1240,6 +1297,14 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         if actor_errors:
             errors["actors"] = actor_errors
         if errors:
+            if raise_errors:
+                raise ValidationError(errors)
+            return errors
+
+    def validate_ready_for_pas(self):
+        self.ensure_prefetch()
+        if errors := self.validate_published(raise_errors=False, require_pid=False):
+            errors["ready_for_pas"] = {"approved": "Dataset needs to be ready for publication."}
             raise ValidationError(errors)
 
     def validate_unique_fields(self):
@@ -1394,9 +1459,10 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
                 raise ValidationError({"state": _("Cannot change value into non-published.")})
 
         self.ensure_versions_and_permissions()
-
         if self.state == self.StateChoices.DRAFT:
             self.draft_revision += 1
+            if self.ready_for_pas and self.ready_for_pas.approved:
+                self.validate_ready_for_pas()
         elif self.state == self.StateChoices.PUBLISHED:
             self.published_revision += 1
             self.draft_revision = 0
