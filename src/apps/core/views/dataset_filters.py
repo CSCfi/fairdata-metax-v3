@@ -240,6 +240,8 @@ class DatasetFilter(filters.FilterSet):
 
     access_rights__rems_approval_type = filters.ChoiceFilter(choices=REMSApprovalType.choices)
 
+    eligible_for_pas = filters.BooleanFilter(method="filter_eligible_for_pas")
+
     temporal__end_date = filters.DateFilter(
         method="temporal_search",
         label="""temporal end date
@@ -576,6 +578,18 @@ class DatasetFilter(filters.FilterSet):
                 )
             )
 
+        return queryset
+
+    def filter_eligible_for_pas(self, queryset, name, value):
+        filter_ = Q(state=Dataset.StateChoices.PUBLISHED) | Q(
+            state=Dataset.StateChoices.DRAFT,
+            ready_for_pas__approved__isnull=False,
+            draft_of__isnull=True,
+        )
+        if value == True:
+            return queryset.filter(filter_)
+        elif value == False:
+            return queryset.exclude(filter_)
         return queryset
 
     # Facet filters
