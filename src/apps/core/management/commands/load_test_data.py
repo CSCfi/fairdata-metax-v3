@@ -100,7 +100,7 @@ class Command(BaseCommand):
             for catalog_json in catalogs_list:  # pragma: no cover
                 if data_catalog := DataCatalog.objects.filter(id=catalog_json["id"]).first():
                     serializer = DataCatalogModelSerializer(data_catalog, data=catalog_json)
-                    serializer.is_valid()
+                    serializer.is_valid(raise_exception=True)
                     catalog = serializer.update(
                         data_catalog, validated_data=serializer.validated_data
                     )

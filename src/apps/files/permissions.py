@@ -16,7 +16,7 @@ class BaseFilesAccessPolicy(BaseAccessPolicy):
         from apps.core.permissions import DatasetAccessPolicy
 
         datasets = Dataset.available_objects.all()
-        dataset = (
+        dataset: Dataset | None = (
             DatasetAccessPolicy.scope_queryset(request, queryset=datasets)
             .order_by()
             .filter(id=dataset_id)
@@ -31,7 +31,7 @@ class BaseFilesAccessPolicy(BaseAccessPolicy):
         if access_rights and access_rights.show_file_metadata:
             return True
 
-        if dataset.has_permission_to_edit(request.user):
+        if dataset.has_permission_to_view_restricted_data(request.user):
             return True
 
         if access_rights:

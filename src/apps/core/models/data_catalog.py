@@ -107,6 +107,12 @@ class DataCatalog(AbstractBaseModel):
             "even if they are not in dataset_groups_update."
         ),
     )
+    dataset_groups_restricted_data_access = models.ManyToManyField(
+        Group,
+        help_text="User groups that can see file metadata of restricted datasets in the catalog.",
+        related_name="catalogs_restricted_data_access_groups",
+        blank=True,
+    )
     allow_download = models.BooleanField(
         default=False, help_text="Allow downloading files of datasets in catalog."
     )
@@ -154,6 +160,7 @@ class DataCatalog(AbstractBaseModel):
         self._admin_user_cache = {}  # Map of user.id -> can admin datasets
         self._update_user_cache = {}  # Map of user.id -> can update datasets
         self._create_user_cache = {}  # Map of user.id -> can create datasets
+        self._data_access_user_cache = {}  # Map of user.id -> has special data access
 
     @property
     def managed_pid_types(self) -> list:
@@ -205,6 +212,15 @@ class DataCatalog(AbstractBaseModel):
         perms_cache = self._update_user_cache
         if user.id not in perms_cache:
             perms_cache[user.id] = self._can_update_datasets(user)
+        return perms_cache[user.id]
+
+    def has_restricted_data_access(self, user: MetaxUser) -> bool:
+        """Should user see file metadata of restricted datasets in the catalog."""
+        perms_cache = self._data_access_user_cache
+        if user.id not in perms_cache:
+            perms_cache[user.id] = any(
+                set(user.groups.all()) & set(self.dataset_groups_restricted_data_access.all())
+            )
         return perms_cache[user.id]
 
 

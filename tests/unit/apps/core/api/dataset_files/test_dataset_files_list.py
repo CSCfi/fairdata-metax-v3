@@ -1,9 +1,11 @@
 """Tests for listing dataset files with /dataset/<id>/files endpoint."""
 
 import pytest
-from apps.core.models.access_rights import AccessRights
-from tests.utils import assert_nested_subdict
+from django.contrib.auth.models import Group
+
 from apps.core import factories
+from apps.core.models import AccessType, RestrictionGrounds
+from tests.utils import assert_nested_subdict
 
 pytestmark = [pytest.mark.django_db, pytest.mark.dataset]
 
@@ -176,3 +178,37 @@ def test_is_sensitive_hidden_for_nonpas(
         data = res.data
         assert len(data["results"]) == 4
         assert all("is_sensitive" not in file for file in data["results"])
+
+
+def test_dataset_restricted_files_data_access(user_client, dataset_with_files, data_urls):
+    dataset_with_files.access_rights.access_type = AccessType.objects.get(
+        url="http://uri.suomi.fi/codelist/fairdata/access_type/code/restricted"
+    )
+    dataset_with_files.access_rights.restriction_grounds.add(RestrictionGrounds.objects.first())
+    dataset_with_files.access_rights.show_file_metadata = False
+    dataset_with_files.access_rights.save()
+    group = Group.objects.create(name="data_access")
+    dataset_with_files.data_catalog.dataset_groups_restricted_data_access.add(group)
+    dataset_with_files.publish()
+
+    file_url = data_urls(dataset_with_files)["files"]
+    dir_url = data_urls(dataset_with_files)["directories"]
+
+    # No data access
+    res = user_client.get(file_url)
+    assert res.status_code == 200
+    assert res.data["count"] == 0
+
+    res = user_client.get(dir_url)
+    assert res.status_code == 403
+
+    # Data access from group
+    user_client._user.groups.add(group)
+
+    res = user_client.get(file_url)
+    assert res.status_code == 200
+    assert res.data["count"] == 4
+
+    res = user_client.get(dir_url)
+    assert res.status_code == 200
+    assert res.data["count"] == 2

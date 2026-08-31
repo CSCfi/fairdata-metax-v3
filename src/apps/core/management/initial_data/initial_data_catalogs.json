@@ -347,6 +347,7 @@
       "ida_catalog_service_users"
     ],
     "dataset_groups_admin": ["ida", "pas"],
+    "dataset_groups_restricted_data_access": ["restricted_data_access"],
     "allow_remote_resources": false,
     "rems_enabled": true,
     "storage_services": ["ida"],
@@ -611,7 +612,11 @@
     "dataset_versioning_enabled": true,
     "dataset_groups_admin": ["pas"],
     "dataset_groups_create": ["pas", "pas_catalog_service_users"],
-    "dataset_groups_update": ["pas", "pas_catalog_service_users", "fairdata_users"],
+    "dataset_groups_update": [
+      "pas",
+      "pas_catalog_service_users",
+      "fairdata_users"
+    ],
     "dataset_organization_admin_update": true,
     "allowed_pid_types": ["DOI"],
     "allow_remote_resources": false,
@@ -739,7 +744,7 @@
     "dataset_versioning_enabled": false,
     "dataset_groups_create": ["smartsmear"],
     "dataset_groups_admin": ["smartsmear"],
-    "publishing_channels": ["default", "etsin", "ttv","qvain"],
+    "publishing_channels": ["default", "etsin", "ttv", "qvain"],
     "allowed_pid_types": ["DOI"]
   },
   {

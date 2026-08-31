@@ -83,8 +83,10 @@ class REMSApplicationStatus(models.TextChoices):
 @dataclass
 class UserRole:
     name: str
-    can_read: bool  # Special read, e.g. see email addresses and data
-    can_write: bool
+    can_read: bool = False  # Special read, e.g. see email addresses and data
+    # Read data in restricted datasets. Implied by can_read.
+    can_read_restricted_data: bool = False
+    can_write: bool = False
 
 
 class UserRoleChoices(models.TextChoices):
@@ -482,6 +484,9 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             can_update = (
                 is_dataset_org_admin and self.data_catalog.dataset_organization_admin_update
             ) or self.data_catalog.can_update_datasets(user)
+
+            if self.data_catalog.has_restricted_data_access(user):
+                yield UserRole("restricted_data_access", can_read_restricted_data=True)
         else:
             can_update = True
         if is_dataset_org_admin:
@@ -500,7 +505,14 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         """Determine if user has permission to edit dataset."""
         return any(role.can_write for role in self.get_user_roles(user))
 
-    def get_lock_reason(self, user: MetaxUser) -> Optional[str]:
+    def has_permission_to_view_restricted_data(self, user: MetaxUser) -> bool:
+        """Does user have permission to view dataset data regardless of its access rights."""
+        return any(
+            role.can_write or role.can_read or role.can_read_restricted_data
+            for role in self.get_user_roles(user)
+        )
+
+    def get_lock_reason(self, user: MetaxUser) -> str | None:
         """Determine if and why user is locked from modifying the dataset."""
         if user.is_superuser:
             return None
@@ -539,7 +551,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         if len(applications) == 0:
             return REMSApplicationStatus.NO_APPLICATION
 
-        latest = sorted(applications, key=lambda a: a["application/created"], reverse=True)[0]
+        latest = max(applications, key=lambda a: a["application/created"])
         state = latest["application/state"]
         if state == "application.state/draft":
             # draft: application created but not submitted yet

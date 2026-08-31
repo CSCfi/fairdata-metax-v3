@@ -1275,7 +1275,7 @@ def test_extra_version_fields(admin_client, dataset_a_json, reference_data, data
 def test_list_datasets_head(admin_client, dataset_a, dataset_b):
     res = admin_client.head(reverse("dataset-list"))
     assert res.status_code == 200
-    assert res.text is ""
+    assert res.text == ""
 
 
 def test_dataset_clean_orphans(admin_client, dataset_maximal_json, reference_data, data_catalog):

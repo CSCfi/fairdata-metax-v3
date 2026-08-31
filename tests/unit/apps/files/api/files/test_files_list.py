@@ -457,4 +457,4 @@ def test_is_sensitive_hidden_for_nonpas(
 def test_list_files_head(admin_client, dataset):
     res = admin_client.head("/v3/files")
     assert res.status_code == 200
-    assert res.text is ""
+    assert res.text == ""

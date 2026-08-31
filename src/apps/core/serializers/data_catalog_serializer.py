@@ -41,6 +41,7 @@ class DataCatalogModelSerializer(CommonNestedModelSerializer):
     dataset_groups_create = GetOrCreateGroupField(required=False, many=True)
     dataset_groups_update = GetOrCreateGroupField(required=False, many=True)
     dataset_groups_admin = GetOrCreateGroupField(required=False, many=True)
+    dataset_groups_restricted_data_access = GetOrCreateGroupField(required=False, many=True)
     harvested = NoopField(help_text="No longer in use. Replaced by is_external.")
     data_services = DataServiceModelSerializer(many=True, required=False, read_only=True)
 
@@ -59,6 +60,7 @@ class DataCatalogModelSerializer(CommonNestedModelSerializer):
             "dataset_groups_create",
             "dataset_groups_update",
             "dataset_groups_admin",
+            "dataset_groups_restricted_data_access",
             "dataset_organization_admin_update",
             "allow_download",
             "allow_remote_resources",

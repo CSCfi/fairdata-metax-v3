@@ -1,11 +1,5 @@
-# This file is part of the Metax API service
-#
-# Copyright 2017-2023 Ministry of Education and Culture, Finland
-#
-# :author: CSC - IT Center for Science Ltd., Espoo Finland <servicedesk@csc.fi>
-# :license: MIT
 import logging
-from typing import Dict, Iterable, List, Optional, Set, Union
+from collections.abc import Iterable
 from uuid import UUID
 
 from django import forms
@@ -17,7 +11,8 @@ from django.db.models.functions import Concat
 from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from django_filters import OrderingFilter, rest_framework as filters
+from django_filters import OrderingFilter
+from django_filters import rest_framework as filters
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import exceptions, serializers
 from rest_framework.decorators import action
@@ -33,7 +28,10 @@ from apps.common.helpers import (
     is_valid_uuid,
 )
 from apps.common.locks import select_queryset_for_update
-from apps.common.serializers import DeleteListReturnValueSerializer, FlushQueryParamsSerializer
+from apps.common.serializers import (
+    DeleteListReturnValueSerializer,
+    FlushQueryParamsSerializer,
+)
 from apps.common.serializers.fields import CommaSeparatedListField
 from apps.common.serializers.serializers import IncludeRemovedQueryParamsSerializer
 from apps.common.views import CommonModelViewSet
@@ -202,7 +200,7 @@ class BaseFileViewSet(CommonModelViewSet):
     ]
 
     @classmethod
-    def get_fast_fields(cls) -> Set[str]:
+    def get_fast_fields(cls) -> set[str]:
         """Return serializer fields supported when listing files using queryset.value()."""
         # Determine which serializer fields map directly to a non-relation field of File
         serializer_fields = set(FileSerializer().get_fields())
@@ -292,7 +290,7 @@ class BaseFileViewSet(CommonModelViewSet):
             kwargs["only_fields"] = fields  # Allow listing only specific fields
         return serializer_class(instance, *args, **kwargs)
 
-    def get_dataset_id(self) -> Optional[str]:
+    def get_dataset_id(self) -> str | None:
         """Get dataset id from kwargs (i.e. from url) or query parameters."""
         dataset_id = self.kwargs.get("dataset_id")
         if not dataset_id and self.request:
@@ -317,7 +315,7 @@ class BaseFileViewSet(CommonModelViewSet):
         if dataset_id:
             # Convert single instance to list
             files = instance
-            if not (isinstance(files, list) or isinstance(files, QuerySet)):
+            if not (isinstance(files, (list, QuerySet))):
                 files = [files]
 
             # Get file metadata objects as dict by file id
@@ -378,8 +376,8 @@ class FileViewSet(BaseFileViewSet):
             return FileFilterSet
 
     def _get_serialized_datasets_from_ids(
-        self, ids: Iterable[UUID], fields: List[str], by_id=False
-    ) -> Union[List[dict], Dict[UUID, dict]]:
+        self, ids: Iterable[UUID], fields: list[str], by_id=False
+    ) -> list[dict] | dict[UUID, dict]:
         """Return serialized datasets for given list of dataset ids.
 
         When by_id is enabled, return dict of dataset id -> serialized dataset."""
