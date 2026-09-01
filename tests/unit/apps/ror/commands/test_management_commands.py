@@ -113,86 +113,112 @@ def test_fetch_ror_dump_passes_dest_dir_to_downloader(tmp_path: Path, monkeypatc
 
 
 # ---------------------------------------------------------------------------
-# load_ror_dump — explicit --file
+# fetch_ror_dump — --source-url file://
 # ---------------------------------------------------------------------------
 
-def test_load_ror_dump_with_explicit_file(tmp_path: Path):
-    """load_ror_dump --file loads organizations from the given path."""
+def test_fetch_ror_dump_source_url_file_loads_local_dump(tmp_path: Path):
+    """--source-url file://<path> loads a local dump without downloading."""
     json_path = _write_dump(tmp_path / "ror.json")
 
-    call_command("load_ror_dump", file=str(json_path))
+    call_command("fetch_ror_dump", source_url=f"file://{json_path}")
+
+    assert RorOrganization.all_objects.count() == 2
+    assert RorOrganization.all_objects.filter(ror_id="https://ror.org/000000101").exists()
+    assert RorOrganization.all_objects.filter(ror_id="https://ror.org/000000102").exists()
+
+
+def test_fetch_ror_dump_source_url_file_does_not_call_downloader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """--source-url file://<path> never calls download_latest_ror_dump."""
+    json_path = _write_dump(tmp_path / "ror.json")
+
+    from apps.ror.management.commands import fetch_ror_dump as cmd_module
+
+    def _fail(dest_dir, cleanup_archive):
+        raise AssertionError("downloader should not be called for file:// source_url")
+
+    monkeypatch.setattr(cmd_module, "download_latest_ror_dump", _fail)
+
+    call_command("fetch_ror_dump", source_url=f"file://{json_path}")
 
     assert RorOrganization.all_objects.count() == 2
 
 
-def test_load_ror_dump_with_truncate_existing(tmp_path: Path):
-    """--truncate-existing removes all previous orgs before loading."""
-    RorOrganization.all_objects.create(
-        ror_id="https://ror.org/999999999",
-        primary_name="To Be Removed",
-        country_code="FI",
-        raw_record={"id": "https://ror.org/999999999"},
-    )
-
-    json_path = _write_dump(tmp_path / "ror.json", records=[_TWO_RECORDS[0]])
-
-    call_command("load_ror_dump", file=str(json_path), truncate_existing=True)
-
-    all_orgs = list(RorOrganization.all_objects.all())
-    assert len(all_orgs) == 1
-    assert all_orgs[0].ror_id == "https://ror.org/000000101"
+def test_fetch_ror_dump_source_url_file_missing_raises(tmp_path: Path):
+    """A non-existent file:// path surfaces as a normal file-not-found error."""
+    with pytest.raises(OSError):
+        call_command("fetch_ror_dump", source_url=f"file://{tmp_path / 'missing.json'}")
 
 
-def test_load_ror_dump_explicit_file_not_found(tmp_path: Path):
-    """A non-existent --file path exits with a SystemExit."""
-    with pytest.raises(SystemExit):
-        call_command("load_ror_dump", file=str(tmp_path / "missing.json"))
-
-
-# ---------------------------------------------------------------------------
-# load_ror_dump — auto-discover from default data dir
-# ---------------------------------------------------------------------------
-
-def test_load_ror_dump_auto_discovers_json_in_data_dir(
+def test_fetch_ror_dump_source_url_https_falls_back_to_download(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Without --file, the command picks the .json file from the data dir."""
-    json_path = _write_dump(tmp_path / "ror-dump.json")
+    """--source-url https://... is not implemented: it warns and downloads the latest dump instead."""
+    dump_path = _write_dump(tmp_path / "ror.json")
 
-    import apps.ror.management.commands.load_ror_dump as cmd_module
-    monkeypatch.setattr(cmd_module, "_DEFAULT_DATA_DIR", tmp_path)
-
-    call_command("load_ror_dump")
-
-    assert RorOrganization.all_objects.count() == 2
-
-
-def test_load_ror_dump_no_json_in_data_dir_exits(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """Without --file and an empty data dir, the command exits with SystemExit."""
-    import apps.ror.management.commands.load_ror_dump as cmd_module
-    monkeypatch.setattr(cmd_module, "_DEFAULT_DATA_DIR", tmp_path)
-
-    with pytest.raises(SystemExit):
-        call_command("load_ror_dump")
-
-
-def test_load_ror_dump_multiple_json_files_uses_last_alphabetically(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """With multiple .json files, the last alphabetically is used and a warning is printed."""
-    _write_dump(tmp_path / "a-dump.json", records=[_TWO_RECORDS[0]])
-    _write_dump(tmp_path / "z-dump.json", records=[_TWO_RECORDS[1]])
-
-    import apps.ror.management.commands.load_ror_dump as cmd_module
-    monkeypatch.setattr(cmd_module, "_DEFAULT_DATA_DIR", tmp_path)
+    from apps.ror.management.commands import fetch_ror_dump as cmd_module
+    monkeypatch.setattr(cmd_module, "download_latest_ror_dump", lambda dest_dir, cleanup_archive: dump_path)
 
     out = StringIO()
-    call_command("load_ror_dump", stdout=out)
+    call_command("fetch_ror_dump", source_url="https://example.org/some-dump.json", stdout=out)
 
-    assert RorOrganization.all_objects.count() == 1
-    assert RorOrganization.all_objects.filter(ror_id="https://ror.org/000000102").exists()
+    assert "not implemented" in out.getvalue()
+    assert RorOrganization.all_objects.count() == 2
+
+
+def test_fetch_ror_dump_source_url_invalid_scheme_raises(tmp_path: Path):
+    """A source_url that is neither file:// nor https:// raises ValueError."""
+    with pytest.raises(ValueError, match="invalid value for the parameter source_url"):
+        call_command("fetch_ror_dump", source_url="ftp://example.org/dump.json")
+
+
+# ---------------------------------------------------------------------------
+# fetch_ror_dump — --batch-size
+# ---------------------------------------------------------------------------
+
+def test_fetch_ror_dump_batch_size_splits_into_multiple_batches(tmp_path: Path):
+    """A --batch-size smaller than the record count upserts in multiple batches."""
+    json_path = _write_dump(tmp_path / "ror.json")
+
+    out = StringIO()
+    call_command("fetch_ror_dump", source_url=f"file://{json_path}", batch_size=1, stdout=out)
+
+    assert RorOrganization.all_objects.count() == 2
+    assert "Upserted 2 ROR records in 2 batches" in out.getvalue()
+
+
+def test_fetch_ror_dump_default_batch_size_uses_single_batch(tmp_path: Path):
+    """With the default batch size, a small dump is upserted in a single batch."""
+    json_path = _write_dump(tmp_path / "ror.json")
+
+    out = StringIO()
+    call_command("fetch_ror_dump", source_url=f"file://{json_path}", stdout=out)
+
+    assert "Upserted 2 ROR records in 1 batches" in out.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# fetch_ror_dump — --cleanup
+# ---------------------------------------------------------------------------
+
+def test_fetch_ror_dump_cleanup_removes_dump_file(tmp_path: Path):
+    """--cleanup deletes the dump file after a successful upsert."""
+    json_path = _write_dump(tmp_path / "ror.json")
+
+    call_command("fetch_ror_dump", source_url=f"file://{json_path}", cleanup=True)
+
+    assert RorOrganization.all_objects.count() == 2
+    assert not json_path.exists()
+
+
+def test_fetch_ror_dump_without_cleanup_keeps_dump_file(tmp_path: Path):
+    """Without --cleanup (the default), the dump file is left in place."""
+    json_path = _write_dump(tmp_path / "ror.json")
+
+    call_command("fetch_ror_dump", source_url=f"file://{json_path}")
+
+    assert json_path.exists()
 
 
 # ---------------------------------------------------------------------------

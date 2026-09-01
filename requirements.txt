@@ -49,6 +49,7 @@ griffelib==2.1.0
 gunicorn==23.0.0
 idna==3.18
 idutils==1.7.0
+ijson==3.5.1
 inflection==0.5.1
 isbnlib2==3.11.21
 jinja2==3.1.6
