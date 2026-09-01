@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from apps.ror.models import RorOrganization, RorOrganizationName
 from apps.ror import ror_import
+from apps.ror.models import RorOrganization, RorOrganizationName
 
 pytestmark = [pytest.mark.django_db]
 
@@ -36,6 +36,7 @@ _MINIMAL_RECORD = {
 # ---------------------------------------------------------------------------
 # parse_ror_record (T-15)
 # ---------------------------------------------------------------------------
+
 
 def test_parse_ror_record_returns_org_and_names_payloads():
     """parse_ror_record extracts all fields into org_data and names_data."""
@@ -131,9 +132,10 @@ def test_parse_ror_record_returns_empty_location_fields_when_no_locations():
 # upsert_organization_from_record
 # ---------------------------------------------------------------------------
 
+
 def test_upsert_creates_org_and_names_from_record():
     """Upserting a record creates a RorOrganization with its names."""
-    org = ror_import.upsert_organization_from_record(_MINIMAL_RECORD)
+    org = ror_import.bulk_upsert_organizations_from_records([_MINIMAL_RECORD]).orgs[0]
 
     assert org.id is not None
     assert org.ror_id == "https://ror.org/012345678"
@@ -157,11 +159,15 @@ def test_upsert_is_idempotent_updates_existing_record():
         "relationships": [],
         "names": [{"value": "First Name", "type": "label", "lang": "en", "primary": True}],
     }
-    second_record = {**first_record, "name": "Updated Name", "status": "inactive",
-                     "names": [{"value": "Updated Name", "type": "label", "lang": "en", "primary": True}]}
+    second_record = {
+        **first_record,
+        "name": "Updated Name",
+        "status": "inactive",
+        "names": [{"value": "Updated Name", "type": "label", "lang": "en", "primary": True}],
+    }
 
-    first_org = ror_import.upsert_organization_from_record(first_record)
-    second_org = ror_import.upsert_organization_from_record(second_record)
+    first_org = ror_import.bulk_upsert_organizations_from_records([first_record]).orgs[0]
+    second_org = ror_import.bulk_upsert_organizations_from_records([second_record]).orgs[0]
 
     assert first_org.id == second_org.id
     assert RorOrganization.all_objects.count() == 1
@@ -183,47 +189,25 @@ def test_upsert_skips_writes_when_record_unchanged():
         "links": [],
         "redirects": [],
         "relationships": [],
-        "names": [{"value": "No Change University", "type": "label", "lang": "en", "primary": True}],
+        "names": [
+            {"value": "No Change University", "type": "label", "lang": "en", "primary": True}
+        ],
     }
 
-    first_org = ror_import.upsert_organization_from_record(record)
+    first_org = ror_import.bulk_upsert_organizations_from_records([record]).orgs[0]
     first_name_ids = {n.id for n in first_org.names.all()}
 
-    second_org = ror_import.upsert_organization_from_record(record)
+    second_org = ror_import.bulk_upsert_organizations_from_records([record]).orgs[0]
     second_name_ids = {n.id for n in second_org.names.all()}
 
     assert second_org.id == first_org.id
     assert second_name_ids == first_name_ids
 
 
-def test_upsert_uses_prefetched_existing_orgs_map():
-    """Providing an existing_orgs mapping avoids an extra DB lookup."""
-    record = {
-        "id": "https://ror.org/777777777",
-        "name": "Prefetched Org",
-        "status": "active",
-        "types": [],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [{"value": "Prefetched Org", "type": "label", "lang": "en", "primary": True}],
-    }
-
-    first_org = ror_import.upsert_organization_from_record(record)
-    existing_orgs = {
-        first_org.ror_id: RorOrganization.all_objects.prefetch_related("names").get(pk=first_org.pk)
-    }
-
-    second_org = ror_import.upsert_organization_from_record(record, existing_orgs=existing_orgs)
-
-    assert second_org.id == first_org.id
-
-
 # ---------------------------------------------------------------------------
 # parse_ror_record — additional name edge cases
 # ---------------------------------------------------------------------------
+
 
 def test_parse_ror_record_accepts_name_key_in_names_array():
     """Names using 'name' key (instead of 'value') are parsed correctly."""
@@ -237,9 +221,7 @@ def test_parse_ror_record_accepts_name_key_in_names_array():
         "links": [],
         "redirects": [],
         "relationships": [],
-        "names": [
-            {"name": "Name Key Org", "type": "label", "lang": "en", "primary": True}
-        ],
+        "names": [{"name": "Name Key Org", "type": "label", "lang": "en", "primary": True}],
     }
 
     _, names_data = ror_import.parse_ror_record(record)
@@ -280,7 +262,13 @@ def test_extract_location_uses_state_when_administrative_area_absent():
         "status": "active",
         "types": [],
         "locations": [
-            {"geonames_details": {"country_code": "US", "continent_code": "NA", "state": "California"}}
+            {
+                "geonames_details": {
+                    "country_code": "US",
+                    "continent_code": "NA",
+                    "state": "California",
+                }
+            }
         ],
         "external_ids": {},
         "links": [],

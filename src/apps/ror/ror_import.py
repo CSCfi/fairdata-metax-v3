@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from dataclasses import dataclass
+from typing import Any
 
 from django.db import transaction
 
 from .models import RorOrganization, RorOrganizationName
 
 
-def _extract_location_fields(record: Dict[str, Any]) -> Tuple[str, str, str]:
+def _extract_location_fields(record: dict[str, Any]) -> tuple[str, str, str]:
     """
     Extract country_code, country_subdivision_code and continent_code from
     the first location entry, if present.
@@ -32,7 +33,7 @@ def _extract_location_fields(record: Dict[str, Any]) -> Tuple[str, str, str]:
     return country_code, subdivision, continent_code
 
 
-def parse_ror_record(record: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+def parse_ror_record(record: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """
     Parse a single ROR-like JSON record into RorOrganization and RorOrganizationName payloads.
     """
@@ -40,11 +41,9 @@ def parse_ror_record(record: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[
     name = record.get("name") or ""
     status = record.get("status") or RorOrganization.STATUS_ACTIVE
     types = record.get("types") or []
-    country_code, country_subdivision_code, continent_code = _extract_location_fields(
-        record
-    )
+    country_code, country_subdivision_code, continent_code = _extract_location_fields(record)
 
-    org_data: Dict[str, Any] = {
+    org_data: dict[str, Any] = {
         "ror_id": ror_id,
         "status": status,
         "primary_name": name,
@@ -60,7 +59,7 @@ def parse_ror_record(record: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[
         "raw_record": record,
     }
 
-    names: List[Dict[str, Any]] = []
+    names: list[dict[str, Any]] = []
 
     record_names = record.get("names") or []
     if record_names:
@@ -94,8 +93,8 @@ _NAME_SORT_KEY = lambda x: (x["name"], x["type"], x["language"], x["is_primary"]
 
 
 def _normalize_names_from_payload(
-    payload_names: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
+    payload_names: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     return sorted(
         [
             {
@@ -110,7 +109,7 @@ def _normalize_names_from_payload(
     )
 
 
-def _normalize_names_from_model(model_names) -> List[Dict[str, Any]]:
+def _normalize_names_from_model(model_names) -> list[dict[str, Any]]:
     return sorted(
         [
             {
@@ -125,72 +124,100 @@ def _normalize_names_from_model(model_names) -> List[Dict[str, Any]]:
     )
 
 
+@dataclass
+class RorUpsertInfo:
+    orgs: list[RorOrganization]
+    org_count: int
+    upsert_count: int
+
+
 @transaction.atomic
-def upsert_organization_from_record(
-    record: Dict[str, Any],
-    existing_orgs: dict[str, RorOrganization] | None = None,
-) -> RorOrganization:
+def bulk_upsert_organizations_from_records(
+    records: list[dict[str, Any]], return_orgs=True
+) -> RorUpsertInfo:
     """
     Create or update a RorOrganization and its names from a single ROR-like record.
 
     Idempotent by ROR ID: subsequent calls with the same ROR ID will update the
     existing RorOrganization and replace its names with the new set.
+
+    Set return_orgs=False to save resources by not returning the organizations.
     """
-    org_data, names_data = parse_ror_record(record)
 
-    existing: RorOrganization | None = None
-
-    if existing_orgs is None:
-        try:
-            existing = (
-                RorOrganization.all_objects.prefetch_related("names")
-                .get(ror_id=org_data["ror_id"])
-            )
-        except RorOrganization.DoesNotExist:
-            existing = None
-    else:
-        existing = existing_orgs.get(org_data["ror_id"])
-
-    if existing is not None:
-        existing_org_data: Dict[str, Any] = {
-            "status": existing.status,
-            "primary_name": existing.primary_name,
-            "types": existing.types,
-            "country_code": existing.country_code,
-            "country_subdivision_code": existing.country_subdivision_code,
-            "continent_code": existing.continent_code,
-            "external_ids": existing.external_ids,
-            "locations": existing.locations,
-            "links": existing.links,
-            "redirects": existing.redirects,
-            "relationships": existing.relationships,
-            "raw_record": existing.raw_record,
-        }
-        incoming_defaults = {k: v for k, v in org_data.items() if k != "ror_id"}
-
-        existing_names = _normalize_names_from_model(existing.names.all())
-        incoming_names = _normalize_names_from_payload(names_data)
-
-        if existing_org_data == incoming_defaults and existing_names == incoming_names:
-            return existing
-
-    org, _created = RorOrganization.all_objects.update_or_create(
-        ror_id=org_data["ror_id"],
-        defaults={k: v for k, v in org_data.items() if k != "ror_id"},
+    ids = [record["id"] for record in records]
+    existing_by_ror_id = (
+        RorOrganization.all_objects.filter(ror_id__in=ids)
+        .prefetch_related("names")
+        .in_bulk(field_name="ror_id")
     )
 
-    org.names.all().delete()
-    RorOrganizationName.objects.bulk_create(
-        [
-            RorOrganizationName(
-                organization=org,
-                name=n["name"],
-                type=n["type"],
-                language=n["language"],
-                is_primary=n["is_primary"],
-            )
-            for n in names_data
-        ]
+    update_fields = [
+        "status",
+        "primary_name",
+        "types",
+        "country_code",
+        "country_subdivision_code",
+        "continent_code",
+        "external_ids",
+        "locations",
+        "links",
+        "redirects",
+        "relationships",
+        "raw_record",
+    ]
+
+    org_count = 0
+    orgs = []
+    orgs_to_upsert = []
+    names = []
+    for record in records:
+        org_data, names_data = parse_ror_record(record)
+        org: RorOrganization | None = existing_by_ror_id.pop(org_data["ror_id"], None)
+        if org is None:
+            org = RorOrganization(ror_id=org_data["ror_id"])
+        org_count += 1
+        if return_orgs:
+            orgs.append(org)
+
+        changed = org._state.adding  # new orgs are always changed
+        for field in update_fields:
+            old_value = getattr(org, field)
+            new_value = org_data.get(field)
+            if new_value != old_value:
+                changed = True
+                setattr(org, field, org_data.get(field))
+
+        # Check if names have changed
+        if not changed:
+            existing_names = _normalize_names_from_model(org.names.all())
+            incoming_names = _normalize_names_from_payload(names_data)
+
+            if incoming_names == existing_names:
+                continue
+
+        # Organization is new or changed, needs upsert
+        orgs_to_upsert.append(org)
+        names.extend(
+            [
+                RorOrganizationName(
+                    organization=org,
+                    name=n["name"],
+                    type=n["type"],
+                    language=n["language"],
+                    is_primary=n["is_primary"],
+                )
+                for n in names_data
+            ]
+        )
+
+    upsert_count = len(orgs_to_upsert)
+    RorOrganization.all_objects.bulk_create(
+        orgs_to_upsert, update_conflicts=True, unique_fields=["id"], update_fields=update_fields
     )
 
-    return org
+    # Replace RorOrganizationNames for changed orgs
+    changed_ids = [org.id for org in orgs_to_upsert]
+    RorOrganizationName.objects.filter(organization_id__in=changed_ids).delete()
+    RorOrganizationName.objects.bulk_create(names)
+
+    return RorUpsertInfo(orgs=orgs, org_count=org_count, upsert_count=upsert_count)
