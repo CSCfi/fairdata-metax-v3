@@ -1,9 +1,12 @@
 from django import forms
 from django.contrib import admin
 from django.db.models import Case, When
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
 
 from apps.actors.models import Actor, Organization, Person
 from apps.common.admin import CommonAdmin
+from apps.core.models import DatasetActor
 
 
 class OrganizationAdminForm(forms.ModelForm):
@@ -22,6 +25,7 @@ class OrganizationAdmin(CommonAdmin):
     list_display = ("id", "url", "label_en", "parent_label")
     ordering = ["url"]
     autocomplete_fields = ("parent",)
+    readonly_fields = ("linked_datasets",)
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("parent", "children")
@@ -42,18 +46,89 @@ class OrganizationAdmin(CommonAdmin):
     def label_en(self, obj):
         return obj.get_label()
 
+    @admin.display(description="Datasets")
+    def linked_datasets(self, obj):
+        dataset_actors = (
+            DatasetActor.objects.filter(organization=obj, person__isnull=True)
+            .select_related("dataset")
+            .exclude(dataset__isnull=True)
+        )
+        if not dataset_actors:
+            return "-"
+        return _format_dataset_list(dataset_actors)
+
+
+def _format_dataset_list(dataset_actors):
+    datasets = {}
+    for da in dataset_actors:
+        if da.dataset_id not in datasets:
+            datasets[da.dataset_id] = {"dataset": da.dataset, "roles": set()}
+        datasets[da.dataset_id]["roles"].update(da.roles or [])
+
+    items = []
+    for entry in datasets.values():
+        dataset = entry["dataset"]
+        url = reverse("admin:core_dataset_change", args=[dataset.pk])
+        title = dataset.title or {}
+        label = (
+            title.get("en")
+            or title.get("fi")
+            or next(iter(title.values()), None)
+            or str(dataset.id)
+        )
+        roles = ", ".join(DatasetActor.RoleChoices(r).label for r in sorted(entry["roles"]))
+        items.append(format_html('<li><a href="{}">{}</a> ({})</li>', url, label, roles))
+    return format_html("<ul>{}</ul>", format_html_join("", "{}", ((i,) for i in items)))
+
 
 @admin.register(Actor)
 class ActorAdmin(CommonAdmin):
     list_display = (
         "person",
         "organization",
+        "linked_dataset",
     )
     search_fields = ("person__name", "person__email", "organization__pref_label__values")
     autocomplete_fields = ("organization",)
+    readonly_fields = ("linked_dataset",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("datasetactor__dataset")
+
+    @admin.display(description="Dataset")
+    def linked_dataset(self, obj):
+        try:
+            da = obj.datasetactor
+        except DatasetActor.DoesNotExist:
+            return "-"
+        dataset = da.dataset
+        if dataset is None:
+            return "-"
+        url = reverse("admin:core_dataset_change", args=[dataset.pk])
+        title = dataset.title or {}
+        label = (
+            title.get("en")
+            or title.get("fi")
+            or next(iter(title.values()), None)
+            or str(dataset.id)
+        )
+        roles = ", ".join(DatasetActor.RoleChoices(r).label for r in (da.roles or []))
+        return format_html('<a href="{}">{}</a> ({})', url, label, roles)
 
 
 @admin.register(Person)
 class PersonAdmin(CommonAdmin):
     list_display = ("name", "email")
     search_fields = ("name", "email")
+    readonly_fields = ("linked_datasets",)
+
+    @admin.display(description="Datasets")
+    def linked_datasets(self, obj):
+        dataset_actors = (
+            DatasetActor.objects.filter(person=obj)
+            .select_related("dataset")
+            .exclude(dataset__isnull=True)
+        )
+        if not dataset_actors:
+            return "-"
+        return _format_dataset_list(dataset_actors)
