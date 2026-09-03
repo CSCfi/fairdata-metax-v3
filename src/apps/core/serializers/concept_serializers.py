@@ -70,6 +70,7 @@ class FeatureSerializer(StrictSerializer):
     type = ListValidChoicesField(choices=["Feature"])
     geometry = GeoJSONField()
     properties = serializers.JSONField(required=False, validators=[validate_dict])
+    bbox = serializers.ListField(child=serializers.FloatField(), read_only=True)
 
 
 class FeatureCollectionSerializer(StrictSerializer):

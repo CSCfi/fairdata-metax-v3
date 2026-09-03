@@ -744,7 +744,9 @@ def test_dataset_geometry_from_reference(admin_client, dataset_minimal_draft_jso
     assert geom["coordinates"] == [60, 25]
 
 
-def test_dataset_geometry_from_reference_and_geolocation(admin_client, dataset_minimal_draft_json, subtests):
+def test_dataset_geometry_from_reference_and_geolocation(
+    admin_client, dataset_minimal_draft_json, subtests
+):
     LocationFactory(
         url="http://www.yso.fi/onto/onto/yso/123",
         pref_label={"fi": "Paikka)"},
@@ -772,7 +774,10 @@ def test_dataset_geometry_from_reference_and_geolocation(admin_client, dataset_m
         assert res.json()["spatial"][0]["custom_wkt"] == []
 
     with subtests.test("reference wkt and geolocations don't match -> convert to custom wkt"):
-        dataset_json["spatial"][0]["geolocations"]["features"][0]["geometry"]["coordinates"] = [60.1, 25]
+        dataset_json["spatial"][0]["geolocations"]["features"][0]["geometry"]["coordinates"] = [
+            60.1,
+            25,
+        ]
         res = admin_client.post("/v3/datasets", dataset_json, content_type="application/json")
         assert res.status_code == 201, res.json()
         geom = res.json()["spatial"][0]["geolocations"]["features"][0]["geometry"]
@@ -782,10 +787,61 @@ def test_dataset_geometry_from_reference_and_geolocation(admin_client, dataset_m
 
     with subtests.test("no reference wkt -> convert to custom wkt"):
         del dataset_json["spatial"][0]["reference"]
-        dataset_json["spatial"][0]["geolocations"]["features"][0]["geometry"]["coordinates"] = [60, 25]
+        dataset_json["spatial"][0]["geolocations"]["features"][0]["geometry"]["coordinates"] = [
+            60,
+            25,
+        ]
         res = admin_client.post("/v3/datasets", dataset_json, content_type="application/json")
         assert res.status_code == 201, res.json()
         geom = res.json()["spatial"][0]["geolocations"]["features"][0]["geometry"]
         assert geom["type"] == "Point"
         assert geom["coordinates"] == [60, 25]
         assert res.json()["spatial"][0]["custom_wkt"] == ["POINT (60 25)"]
+
+
+def test_ignore_dataset_geolocations_bbox(
+    admin_client, dataset_a_json, data_catalog, reference_data, mocker
+):
+    spatials = [
+        {
+            "geographic_name": "Alppikylä",
+            "reference": {"url": "http://www.yso.fi/onto/onto/yso/c_9908ce39"},
+            "geolocations": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "geometry": {"type": "Point", "coordinates": [19.0, 59.0]},
+                    }
+                ],
+            },
+        },
+    ]
+
+    res = admin_client.post(
+        "/v3/datasets",
+        {**dataset_a_json, "spatial": spatials},
+        content_type="application/json",
+    )
+    assert res.status_code == 201
+    feature = res.data["spatial"][0]["geolocations"]["features"][0]
+    assert feature["geometry"]["type"] == "Point"
+    assert len(feature["bbox"]) == 4
+
+    # Test saving geolocations that have "bbox" field. The field should be
+    # allowed (to allow sending dataset payload back to metax) but the value
+    # should be ignored since it's calculated automatically.
+    spatials = [
+        {
+            "geolocations": {
+                "type": "FeatureCollection",
+                "features": [feature],
+            },
+        }
+    ]
+    res = admin_client.patch(
+        f"/v3/datasets/{res.data['id']}",
+        {**dataset_a_json, "spatial": spatials},
+        content_type="application/json",
+    )
+    assert res.status_code == 200
