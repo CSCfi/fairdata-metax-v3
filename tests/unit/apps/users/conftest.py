@@ -1,12 +1,9 @@
-import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import jwt
 import pytest
 from django.conf import settings as django_settings
-from rest_framework.test import APIClient
-
-from apps.users.models import MetaxUser
+from django.utils import timezone
 
 
 @pytest.fixture
@@ -32,7 +29,7 @@ def get_sso_token():
 
 @pytest.fixture
 def sso_session_teppo(sso_format_datetime):
-    now = datetime.now()
+    now = timezone.now()
     exp = now + timedelta(days=1)
     return {
         "authenticated_user": {
@@ -56,4 +53,35 @@ def sso_session_teppo(sso_format_datetime):
             "IDA": {"projects": ["fd_teppo3_project"]},
             "QVAIN": {"admin_organizations": ["csc.fi"]},
         },
+    }
+
+
+@pytest.fixture
+def sso_session_pas_user(sso_format_datetime):
+    now = timezone.now()
+    exp = now + timedelta(days=1)
+    return {
+        "authenticated_user": {
+            "email": "fairdata-test@postit.csc.fi",
+            "firstname": "fd_pas_user_propose_first",
+            "id": "fd_pas_user_propose",
+            "identity_provider": "CSCID",
+            "lastname": "fd_pas_user_propose_l\u00e4st",
+            "organization": {"id": "csc.fi", "name": "CSC - Tieteen tietotekniikan keskus Oy"},
+        },
+        "exp": exp.timestamp(),
+        "expiration": sso_format_datetime(exp),
+        "fairdata_user": {"id": "fd_pas_user_propose", "locked": False},
+        "id": "2026-09-08-09594195acbe7591a84794a6b0936d12120eb2",
+        "initiated": sso_format_datetime(now),
+        "initiating_service": "PAS",
+        "language": "en",
+        "redirect_url": "https://sso.fd-test.csc.fi/test",
+        "services": {
+            "PAS": {"agreements": {"urn:uuid:abcd1234-abcd-1234-5678-abcd1234abcd": ["propose"]}},
+        },
+        "user_groups": [
+            "Personal group of fd_pas_user_propose",
+            "FPAS-MGMT:UserOrg:Propose",
+        ],
     }

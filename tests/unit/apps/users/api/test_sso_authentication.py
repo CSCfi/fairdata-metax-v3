@@ -1,11 +1,11 @@
 import logging
 
-import jwt
 import pytest
 from django.conf import settings as django_settings
-from django.urls import NoReverseMatch, reverse
+from django.urls import reverse
 from django.utils import timezone
-from rest_framework.test import force_authenticate
+
+from apps.users.models import MetaxUser
 
 logger = logging.getLogger(__name__)
 from http.cookies import SimpleCookie
@@ -68,6 +68,7 @@ def test_sso_user(client, user, enable_sso, sso_session_teppo, get_sso_token):
     assert resp.status_code == 200
     assert resp.data["username"] == sso_session_teppo["fairdata_user"]["id"]
     assert resp.data["csc_projects"] == ["fd_teppo3_project"]
+    assert resp.data["is_pas_management_user"] == False
 
 
 def test_sso_user_error(client, user, enable_sso, sso_session_teppo, get_sso_token):
@@ -83,6 +84,19 @@ def test_sso_user_not_logged_in(client, user, enable_sso):
     resp = client.get(reverse("user"))
     assert resp.status_code == 200
     assert resp.json()["is_authenticated"] == False
+
+
+def test_sso_pas_user(client, user, enable_sso, sso_session_pas_user, get_sso_token):
+    token = get_sso_token(sso_session_pas_user)
+    client.cookies = SimpleCookie({django_settings.SSO_SESSION_COOKIE: token})
+    resp = client.get(reverse("user"))
+    assert resp.status_code == 200
+    assert resp.data["username"] == sso_session_pas_user["fairdata_user"]["id"]
+    assert resp.data["csc_projects"] == []
+    assert resp.data["is_pas_management_user"] == True
+
+    user = MetaxUser.objects.get(username="fd_pas_user_propose")
+    assert "FPAS-MGMT:UserOrg:Propose" in user.sso_groups
 
 
 def user_status_json(user, **kwargs):

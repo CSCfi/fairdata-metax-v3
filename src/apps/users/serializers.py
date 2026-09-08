@@ -44,6 +44,7 @@ class UserInfoSerializer(CommonModelSerializer):
             "csc_projects",
             "dataset_count",
             "groups",
+            "sso_groups",
         )
         read_only_fields = fields
 
@@ -102,6 +103,7 @@ class AuthenticatedUserInfoSerializer(UserInfoSerializer):
             "groups",
             "metax_csrf_token",
             "dataset_count",
+            "is_pas_management_user",
         )
         read_only_fields = fields
 

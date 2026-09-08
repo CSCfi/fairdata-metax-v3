@@ -159,6 +159,7 @@ class SSOAuthentication(authentication.SessionAuthentication):
             user.admin_organizations = (
                 sso_session.get("services", {}).get("QVAIN", {}).get("admin_organizations", [])
             )
+            user.sso_groups = sso_session.get("user_groups", [])
 
             user.synced = initiated
             user.save()

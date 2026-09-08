@@ -24,6 +24,7 @@ def test_auth_user_view(user, user_client, admin_organizations):
         "groups": ["fairdata_users"],
         "metax_csrf_token": matchers.Any(type=str),
         "dataset_count": 0,
+        "is_pas_management_user": False,
     }
 
 

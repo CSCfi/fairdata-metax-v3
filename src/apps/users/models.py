@@ -98,6 +98,12 @@ class MetaxUser(AbstractUser, CustomSoftDeletableModel):
         null=True,
         help_text="The default admin organization for the user.",
     )
+    sso_groups = ArrayField(
+        models.TextField(),
+        default=list,
+        blank=True,
+        help_text="User group names as returned by SSO.",
+    )
 
     # Track changes to values in admin_organizations
     tracker = FieldTracker(fields=["admin_organizations", "csc_projects"])
@@ -118,6 +124,10 @@ class MetaxUser(AbstractUser, CustomSoftDeletableModel):
     @cached_property
     def is_pas_service(self):
         return any(g for g in self.groups.all() if g.name == "pas")
+
+    @cached_property
+    def is_pas_management_user(self):
+        return any(g for g in self.sso_groups if g.startswith("FPAS-MGMT:"))
 
     def __str__(self):
         return self.username
@@ -145,4 +155,12 @@ class AnonymousMetaxUser(AnonymousUser):
 
     @property
     def is_v2_migration(self):
+        return False
+
+    @property
+    def is_pas_service(self):
+        return False
+
+    @property
+    def is_pas_management_user(self):
         return False
