@@ -6,15 +6,14 @@ To change settings file:
 `DJANGO_ENV=production python manage.py runserver`
 """
 
-from os import environ
-
-import environs
+from environs import env
 from split_settings.tools import include, optional
 
-environs.env.read_env()
+# Read .env to global env object. Does not mutate environment variables.
+env.read_env()
+
 # Managing environment via DJANGO_ENV variable:
-environ.setdefault("DJANGO_ENV", "development")
-ENV = environ["DJANGO_ENV"]
+ENV = env.str("DJANGO_ENV", "development")
 
 base_settings = [
     "components/base.py",
@@ -26,6 +25,8 @@ base_settings = [
     "components/tasks.py",
     "components/rems.py",
     "components/download.py",
+    "components/ldap.py",
+    "components/ror.py",
     f"environments/{ENV}.py",
     optional("local.py"),  # Local settings, not committed to git
 ]

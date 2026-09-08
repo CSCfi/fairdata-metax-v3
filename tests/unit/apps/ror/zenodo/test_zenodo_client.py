@@ -12,7 +12,6 @@ import pytest
 from apps.ror.zenodo_client import (
     ChecksumMismatchError,
     ZenodoClientError,
-    ZenodoFile,
     _iter_record_files,
     _select_json_file,
     _verify_checksum,
@@ -20,16 +19,24 @@ from apps.ror.zenodo_client import (
     fetch_latest_concept_record,
 )
 
-
 # ---------------------------------------------------------------------------
 # _iter_record_files
 # ---------------------------------------------------------------------------
 
+
 def test_iter_record_files_yields_valid_entries():
     record = {
         "files": [
-            {"key": "dump.json", "links": {"self": "https://example.com/dump.json"}, "checksum": "md5:abc"},
-            {"key": "dump.csv", "links": {"download": "https://example.com/dump.csv"}, "checksum": None},
+            {
+                "key": "dump.json",
+                "links": {"self": "https://example.com/dump.json"},
+                "checksum": "md5:abc",
+            },
+            {
+                "key": "dump.csv",
+                "links": {"download": "https://example.com/dump.csv"},
+                "checksum": None,
+            },
         ]
     }
     files = list(_iter_record_files(record))
@@ -61,6 +68,7 @@ def test_iter_record_files_returns_empty_when_no_files_key():
 # ---------------------------------------------------------------------------
 # _select_json_file
 # ---------------------------------------------------------------------------
+
 
 def _make_record(*keys: str) -> dict:
     return {
@@ -104,6 +112,7 @@ def test_select_json_file_raises_when_no_json_or_zip():
 # _verify_checksum
 # ---------------------------------------------------------------------------
 
+
 def _md5_of(data: bytes) -> str:
     return hashlib.md5(data).hexdigest()
 
@@ -138,6 +147,7 @@ def test_verify_checksum_skips_when_none(tmp_path: Path):
 # fetch_latest_concept_record
 # ---------------------------------------------------------------------------
 
+
 def _make_urlopen_response(payload: dict):
     data = json.dumps(payload).encode()
     mock_resp = MagicMock()
@@ -148,7 +158,9 @@ def _make_urlopen_response(payload: dict):
 
 
 def test_fetch_latest_concept_record_returns_record_when_files_present():
-    record = {"files": [{"key": "dump.json", "links": {"self": "https://x/dump.json"}, "checksum": None}]}
+    record = {
+        "files": [{"key": "dump.json", "links": {"self": "https://x/dump.json"}, "checksum": None}]
+    }
     with patch("apps.ror.zenodo_client.urlopen", return_value=_make_urlopen_response(record)):
         result = fetch_latest_concept_record("123456")
     assert result["files"]
@@ -157,7 +169,9 @@ def test_fetch_latest_concept_record_returns_record_when_files_present():
 def test_fetch_latest_concept_record_follows_latest_link():
     """When the first record has no files, the latest link is followed."""
     first = {"files": [], "links": {"latest": "https://zenodo.org/api/records/999"}}
-    second = {"files": [{"key": "d.json", "links": {"self": "https://x/d.json"}, "checksum": None}]}
+    second = {
+        "files": [{"key": "d.json", "links": {"self": "https://x/d.json"}, "checksum": None}]
+    }
 
     responses = [_make_urlopen_response(first), _make_urlopen_response(second)]
     with patch("apps.ror.zenodo_client.urlopen", side_effect=responses):
@@ -175,6 +189,7 @@ def test_fetch_latest_concept_record_raises_for_non_dict_response():
 # download_latest_ror_dump — JSON file path
 # ---------------------------------------------------------------------------
 
+
 def _make_stream_response(content: bytes):
     chunks = [content, b""]
     mock_resp = MagicMock()
@@ -188,7 +203,13 @@ def test_download_latest_ror_dump_downloads_json_file(tmp_path: Path):
     """download_latest_ror_dump writes the JSON file and returns its path."""
     json_content = b'[{"id": "https://ror.org/001"}]'
     record = {
-        "files": [{"key": "ror-data.json", "links": {"self": "https://x/ror-data.json"}, "checksum": None}]
+        "files": [
+            {
+                "key": "ror-data.json",
+                "links": {"self": "https://x/ror-data.json"},
+                "checksum": None,
+            }
+        ]
     }
 
     api_resp = _make_urlopen_response(record)
@@ -211,7 +232,9 @@ def test_download_latest_ror_dump_extracts_zip_and_deletes_archive(tmp_path: Pat
     zip_bytes = buf.getvalue()
 
     record = {
-        "files": [{"key": "ror-data.zip", "links": {"self": "https://x/ror-data.zip"}, "checksum": None}]
+        "files": [
+            {"key": "ror-data.zip", "links": {"self": "https://x/ror-data.zip"}, "checksum": None}
+        ]
     }
 
     api_resp = _make_urlopen_response(record)

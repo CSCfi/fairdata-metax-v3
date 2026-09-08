@@ -1,14 +1,10 @@
 import logging
-import os
 import time
 from urllib.parse import urlparse
 
-from environs import Env
+from environs import env
 
 from apps.common.context import ctx_request
-
-env = Env()
-
 
 # LOGGING
 # ------------------------------------------------------------------------------

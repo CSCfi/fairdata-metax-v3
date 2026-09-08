@@ -1,7 +1,8 @@
-import os
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
+
+from django.test import override_settings
 import pytest
-from ldap3 import Server, Connection, ALL, SIMPLE, SAFE_SYNC, AUTO_BIND_NO_TLS
+from ldap3 import ALL, AUTO_BIND_NO_TLS, SAFE_SYNC, SIMPLE
 
 from apps.core.management.commands._ldap_idm import LdapIdm
 
@@ -9,15 +10,6 @@ from apps.core.management.commands._ldap_idm import LdapIdm
 class TestLdapIdm:
     """Test cases for LdapIdm class."""
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_init_success(self, mock_connection_class, mock_server_class):
@@ -54,38 +46,6 @@ class TestLdapIdm:
         assert ldap_idm.server == mock_server
         assert ldap_idm.conn == mock_conn
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "invalid_port",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
-    def test_init_invalid_port(self, mock_connection_class, mock_server_class):
-        """Test LdapIdm initialization with invalid port."""
-        mock_server = Mock()
-        mock_server_class.return_value = mock_server
-
-        mock_conn = Mock()
-        mock_connection_class.return_value = mock_conn
-
-        # Should raise ValueError for invalid port
-        with pytest.raises(ValueError):
-            LdapIdm()
-
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_get_user_service_profile_success(self, mock_connection_class, mock_server_class):
@@ -120,15 +80,6 @@ class TestLdapIdm:
         # Verify result
         assert result == mock_response[0]
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_get_user_service_profile_not_found(self, mock_connection_class, mock_server_class):
@@ -154,15 +105,6 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_get_project_by_id_success(self, mock_connection_class, mock_server_class):
@@ -203,15 +145,6 @@ class TestLdapIdm:
         # Verify result
         assert result == mock_response[0]
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_get_project_by_id_not_found(self, mock_connection_class, mock_server_class):
@@ -236,15 +169,6 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_get_org_by_id_success(self, mock_connection_class, mock_server_class):
@@ -277,15 +201,6 @@ class TestLdapIdm:
         # Verify result
         assert result == mock_response[0]
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_get_org_by_id_not_found(self, mock_connection_class, mock_server_class):
@@ -310,15 +225,6 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_check_admin_org_mismatch_success(self, mock_connection_class, mock_server_class):
@@ -364,15 +270,6 @@ class TestLdapIdm:
         # Verify result
         assert result == ["test-org.fi"]
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_check_admin_org_mismatch_project_not_found(
@@ -399,15 +296,6 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_check_admin_org_mismatch_empty_primary_responsible(
@@ -435,15 +323,6 @@ class TestLdapIdm:
         # Should return None when CSCPrjPriResp is empty
         assert result is None
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_check_admin_org_mismatch_user_not_found(
@@ -479,15 +358,6 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_check_admin_org_mismatch_no_quota_granter(
@@ -528,15 +398,6 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_check_admin_org_mismatch_org_not_found(
@@ -579,15 +440,6 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_get_user_service_profile_dn_parsing(self, mock_connection_class, mock_server_class):
@@ -642,15 +494,6 @@ class TestLdapIdm:
             # Verify result
             assert result == mock_response[0]
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_connection_bind_failure(self, mock_connection_class, mock_server_class):
@@ -667,15 +510,6 @@ class TestLdapIdm:
         with pytest.raises(Exception, match="Connection failed"):
             LdapIdm()
 
-    @patch.dict(
-        os.environ,
-        {
-            "LDAP_HOST": "test.ldap.com",
-            "LDAP_PORT": "636",
-            "LDAP_BIND_DN": "cn=admin,dc=test,dc=com",
-            "LDAP_PASSWORD": "testpassword",
-        },
-    )
     @patch("apps.core.management.commands._ldap_idm.Server")
     @patch("apps.core.management.commands._ldap_idm.Connection")
     def test_search_exception_handling(self, mock_connection_class, mock_server_class):

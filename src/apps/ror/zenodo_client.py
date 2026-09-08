@@ -2,18 +2,15 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, Optional
+from typing import Any
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
-
-ZENODO_API_BASE = os.getenv("ROR_ZENODO_API_BASE", "https://zenodo.org/api")
-ZENODO_CONCEPT_RECORD_ID = os.getenv("ROR_ZENODO_CONCEPT_RECORD_ID", "6347574")
-ZENODO_ACCESS_TOKEN = os.getenv("ROR_ZENODO_ACCESS_TOKEN")
+from django.conf import settings
 
 
 class ZenodoClientError(Exception):
@@ -28,23 +25,23 @@ class ChecksumMismatchError(ZenodoClientError):
 class ZenodoFile:
     key: str
     download_url: str
-    checksum: Optional[str]
+    checksum: str | None
 
 
-def fetch_latest_concept_record(concept_record_id: str | None = None) -> Dict[str, Any]:
+def fetch_latest_concept_record(concept_record_id: str | None = None) -> dict[str, Any]:
     """
     Fetch the latest version of a Zenodo concept record as JSON.
     """
-    record_id = concept_record_id or ZENODO_CONCEPT_RECORD_ID
+    record_id = concept_record_id or settings.ZENODO_CONCEPT_RECORD_ID
 
     def _build_url_for_record(rid: str) -> str:
         params = {}
-        if ZENODO_ACCESS_TOKEN:
-            params["access_token"] = ZENODO_ACCESS_TOKEN
+        if settings.ZENODO_ACCESS_TOKEN:
+            params["access_token"] = settings.ZENODO_ACCESS_TOKEN
         query = f"?{urlencode(params)}" if params else ""
-        return f"{ZENODO_API_BASE}/records/{rid}{query}"
+        return f"{settings.ZENODO_API_BASE}/records/{rid}{query}"
 
-    def _load_record(url: str) -> Dict[str, Any]:
+    def _load_record(url: str) -> dict[str, Any]:
         req = Request(url, headers={"Accept": "application/json"})
         with urlopen(req) as resp:  # type: ignore[call-arg]
             payload = resp.read()
@@ -76,7 +73,7 @@ def fetch_latest_concept_record(concept_record_id: str | None = None) -> Dict[st
     return data
 
 
-def _iter_record_files(record: Dict[str, Any]) -> Iterable[ZenodoFile]:
+def _iter_record_files(record: dict[str, Any]) -> Iterable[ZenodoFile]:
     for f in record.get("files") or []:
         key = f.get("key") or ""
         links = f.get("links") or {}
@@ -89,7 +86,7 @@ def _iter_record_files(record: Dict[str, Any]) -> Iterable[ZenodoFile]:
         yield ZenodoFile(key=key, download_url=download_url, checksum=checksum)
 
 
-def _select_json_file(record: Dict[str, Any]) -> ZenodoFile:
+def _select_json_file(record: dict[str, Any]) -> ZenodoFile:
     """
     Pick the JSON dump file from a Zenodo record.
 
@@ -119,16 +116,15 @@ def _stream_download(url: str, destination: Path) -> None:
     Download a file from `url` into `destination` using a streaming approach.
     """
     req = Request(url)
-    with urlopen(req) as resp:  # type: ignore[call-arg]
-        with destination.open("wb") as f:
-            while True:
-                chunk = resp.read(8192)
-                if not chunk:
-                    break
-                f.write(chunk)
+    with urlopen(req) as resp, destination.open("wb") as f:
+        while True:
+            chunk = resp.read(8192)
+            if not chunk:
+                break
+            f.write(chunk)
 
 
-def _verify_checksum(path: Path, checksum: Optional[str]) -> None:
+def _verify_checksum(path: Path, checksum: str | None) -> None:
     if not checksum:
         return
     algo, _, hexdigest = checksum.partition(":")
@@ -151,24 +147,25 @@ def _verify_checksum(path: Path, checksum: Optional[str]) -> None:
         )
 
 
-def download_latest_ror_dump(dest_dir: Path | None = None, *, cleanup_archive: bool = False) -> Path:
+def download_latest_ror_dump(
+    dest_dir: Path | None = None, *, cleanup_archive: bool = False
+) -> Path:
     """
     Fetch the latest ROR JSON dump from Zenodo and download it to `dest_dir`.
 
     Returns the path to the downloaded file.
     """
-    dest = dest_dir or Path(os.getenv("ROR_DOWNLOAD_DIR", "."))  # pragma: no cover - env-based default
+    dest = dest_dir or Path(settings.ROR_DOWNLOAD_DIR)  # pragma: no cover - env-based default
     dest.mkdir(parents=True, exist_ok=True)
 
-    record = fetch_latest_concept_record(ZENODO_CONCEPT_RECORD_ID)
+    record = fetch_latest_concept_record(settings.ZENODO_CONCEPT_RECORD_ID)
 
     # Provide a clearer error if the record does not expose any files at all.
     if not record.get("files"):
         links = record.get("links") or {}
         status = record.get("status")
         raise ZenodoClientError(
-            "No files found in Zenodo record; "
-            f"status={status!r}, links={links!r}"
+            "No files found in Zenodo record; " f"status={status!r}, links={links!r}"
         )
 
     file_info = _select_json_file(record)
@@ -206,4 +203,3 @@ def download_latest_ror_dump(dest_dir: Path | None = None, *, cleanup_archive: b
         return extracted_path
 
     return target_path
-

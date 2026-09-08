@@ -1,22 +1,18 @@
-import os
-
-import environs
+from django.conf import settings
 from ldap3 import ALL, AUTO_BIND_NO_TLS, SAFE_SYNC, SIMPLE, Connection, Server
-
-environs.env.read_env()
 
 
 class LdapIdm:
     def __init__(self):
         self.server = Server(
-            os.getenv("LDAP_HOST"), port=int(os.getenv("LDAP_PORT")), use_ssl=True, get_info=ALL
+            settings.LDAP_HOST, port=settings.LDAP_PORT, use_ssl=True, get_info=ALL
         )
         self.conn = Connection(
             self.server,
             client_strategy=SAFE_SYNC,
             auto_bind=AUTO_BIND_NO_TLS,
-            user=os.getenv("LDAP_BIND_DN"),
-            password=os.getenv("LDAP_PASSWORD"),
+            user=settings.LDAP_BIND_DN,
+            password=settings.LDAP_PASSWORD,
             authentication=SIMPLE,
         )
         self.conn.bind()

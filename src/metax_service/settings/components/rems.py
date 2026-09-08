@@ -1,6 +1,4 @@
-from environs import Env
-
-env = Env()
+from environs import env
 
 REMS_ENABLED = env.bool("REMS_ENABLED", False)
 REMS_BASE_URL = env.str("REMS_BASE_URL", "http://localhost:3000")

@@ -10,17 +10,15 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
+import os.path
 import sys
 from datetime import timedelta
-import os.path
 from pathlib import Path
 
 import factory.random
 from django.utils.translation import gettext_lazy as _
-from environs import Env
+from environs import env
 from watchman import constants as watchman_constants
-
-env = Env()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent.parent

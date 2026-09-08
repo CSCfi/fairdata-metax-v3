@@ -1140,6 +1140,16 @@ def tweaked_settings(settings):
     settings.DOWNLOAD_HOST = "https://download-test"
     settings.DOWNLOAD_SECRET = "DOWNLOAD_SECRET"
 
+    settings.LDAP_HOST = "test.ldap.com"
+    settings.LDAP_PORT = 636
+    settings.LDAP_BIND_DN = "cn=admin,dc=test,dc=com"
+    settings.LDAP_PASSWORD = "testpassword"
+
+    settings.ROR_ZENODO_API_BASE = "https://zenodo.org/api"
+    settings.ROR_DOWNLOAD_DIR = "."
+    settings.ZENODO_CONCEPT_RECORD_ID = "6347574"
+    settings.ZENODO_ACCESS_TOKEN = ""
+
 
 @pytest.fixture
 def v2_integration_settings(settings):
