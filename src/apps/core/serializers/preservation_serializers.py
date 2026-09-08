@@ -87,7 +87,17 @@ class PreservationModelSerializer(CommonModelSerializer):
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
-        if "state" in validated_data and validated_data["state"] != instance.state:
+        # State or status label changed
+        state_modified = (
+            ("state" in validated_data and validated_data["state"] != instance.state)
+            or
+            (
+                "status_label" in validated_data
+                and validated_data["status_label"] != instance.status_label
+            )
+        )
+
+        if state_modified:
             validated_data["state_modified"] = timezone.now()
         return super().update(instance, validated_data)
 

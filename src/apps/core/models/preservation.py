@@ -1,3 +1,4 @@
+import enum
 import uuid
 
 from django.contrib.postgres.fields import HStoreField
@@ -48,14 +49,42 @@ class Preservation(AbstractBaseModel):
         REJECTED_FROM_PAS = 130
         IN_DISSEMINATION = 140
 
+    class PreservationStatusLabel(models.TextChoices):
+        """
+        States for the informative "status_label" field.
+
+        These are not in linear order and should not be used to gate any operations
+        like the previous `preservation.state` field.
+        """
+        READY_FOR_PROCESSING = "ready_for_processing", _("Ready for processing")
+        HAS_BEEN_RESET = "has_been_reset", _("Has been reset")
+        PROCESSING_IDENTIFICATION = (
+            "processing_identification", _("Processing (identification)"),
+        )
+        INTERRUPTED = "interrupted", _("Interrupted")
+        WAITING_FOR_USER_INPUT = "waiting_for_user_input", _("Waiting for user input")
+        PROCESSING_TECHNICAL_VALIDATION = (
+            "processing_technical_validation", _("Processing (technical validation)")
+        )
+        WAITING_FOR_APPROVAL = "waiting_for_approval", _("Waiting for approval")
+        REJECTED = "rejected", _("Rejected")
+        PROCESSING_PACKAGING = "processing_packaging", _("Processing (packaging)")
+        IN_DIGITAL_PRESERVATION = "in_digital_preservation", _("In digital preservation")
+
     state = models.IntegerField(
         default=PreservationState.NONE,
         help_text=_("Record state in DPRES."),
     )
     state_modified = models.DateTimeField(
-        help_text="Last preservation state change",
+        help_text="Last preservation state or status change",
         blank=True,
         null=True,
+    )
+    status_label = models.TextField(
+        help_text="Coarse status in the preservation state",
+        choices=PreservationStatusLabel,
+        default=PreservationStatusLabel.READY_FOR_PROCESSING,
+        null=False
     )
     description = HStoreField(
         blank=True,
