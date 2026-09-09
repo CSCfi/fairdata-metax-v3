@@ -61,7 +61,7 @@ def test_revoke_fail(user, dataset_with_files, requests_mock, caplog):
 
     Share.objects.create(
         access_id=1,
-        access_token=f"token-1",
+        access_token="token-1",
         user=user,
         dataset=dataset_with_files,
         expires=timezone.now() + timedelta(days=7),
@@ -89,18 +89,18 @@ def test_revoke_on_access_type_change(user, requests_mock, access_type_reference
 
     Share.objects.create(
         access_id="1",
-        access_token=f"token-1",
+        access_token="token-1",
         user=user,
         dataset=dataset,
         expires=timezone.now() + timedelta(days=7),
     )
     Share.objects.create(
         access_id="2",
-        access_token=f"token-2",
+        access_token="token-2",
         user=None,  # anonymous download session
         anonymous_download_session="sessionid",
         dataset=dataset,
-        expires=(timezone.now() + timedelta(days=7)).date(),
+        expires=timezone.now() + timedelta(days=7),
     )
 
     # Change access_rights to login -> revoke anonymous download shares
@@ -136,18 +136,18 @@ def test_revoke_on_embargo_date_change(user, requests_mock, access_type_referenc
 
     Share.objects.create(
         access_id="1",
-        access_token=f"token-1",
+        access_token="token-1",
         user=user,
         dataset=dataset,
-        expires=(timezone.now() + timedelta(days=7)).date(),
+        expires=timezone.now() + timedelta(days=7),
     )
     Share.objects.create(
         access_id="2",
-        access_token=f"token-2",
+        access_token="token-2",
         user=None,  # anonymous download session
         anonymous_download_session="sessionid",
         dataset=dataset,
-        expires=(timezone.now() + timedelta(days=7)).date(),
+        expires=timezone.now() + timedelta(days=7),
     )
 
     # Change availability date to today, data still available
@@ -175,10 +175,10 @@ def test_revoke_on_dataset_deprecate(user, requests_mock):
 
     Share.objects.create(
         access_id="1",
-        access_token=f"token-1",
+        access_token="token-1",
         user=user,
         dataset=dataset,
-        expires=(timezone.now() + timedelta(days=7)).date(),
+        expires=timezone.now() + timedelta(days=7),
     )
     dataset.deprecated = timezone.now()
     dataset.save()
@@ -197,10 +197,10 @@ def test_revoke_on_dataset_delete(user, requests_mock, soft):
 
     Share.objects.create(
         access_id="1",
-        access_token=f"token-1",
+        access_token="token-1",
         user=user,
         dataset=dataset,
-        expires=(timezone.now() + timedelta(days=7)).date(),
+        expires=timezone.now() + timedelta(days=7),
     )
     dataset.delete(soft=soft)
     assert Share.objects.count() == 0
@@ -215,10 +215,10 @@ def test_revoke_on_user_deactivate(user, requests_mock):
 
     Share.objects.create(
         access_id="1",
-        access_token=f"token-1",
+        access_token="token-1",
         user=user,
         dataset=dataset,
-        expires=(timezone.now() + timedelta(days=7)).date(),
+        expires=timezone.now() + timedelta(days=7),
     )
 
     user.is_active = False

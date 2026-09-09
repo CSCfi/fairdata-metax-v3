@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from typing import Iterable, Iterator, List, Optional
+from typing import TYPE_CHECKING, Iterable, Iterator, List, Optional
 from uuid import UUID
 
 from django.conf import settings
@@ -8,7 +8,7 @@ from django.contrib.postgres.fields import ArrayField, HStoreField
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import MinLengthValidator
 from django.db import models, transaction
-from django.db.models import Exists, OuterRef, prefetch_related_objects
+from django.db.models import Exists, FilteredRelation, OuterRef, Value, prefetch_related_objects
 from django.db.models.signals import post_delete, pre_delete
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -44,6 +44,7 @@ from apps.core.models.preservation import Preservation, ReadyForPAS
 from apps.core.permissions import DatasetAccessPolicy
 from apps.core.services.pid_ms_client import PIDMSClient, ServiceUnavailableError
 from apps.files.models import File
+from apps.files.models.file_characteristics import FileFormatVersion
 from apps.rems.rems_service import REMSService
 from apps.users.models import AdminOrganization, MetaxUser
 from apps.core.models.schema_extension_field_value import SchemaExtensionFieldValue
@@ -51,6 +52,9 @@ from apps.core.models.schema_extension_field_value import SchemaExtensionFieldVa
 from .meta import CatalogRecord, OtherIdentifier
 
 logger = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from apps.core.models.catalog_record.fileset import FileSet
 
 
 class REMSStatus(models.TextChoices):
@@ -1314,10 +1318,85 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
                 raise ValidationError(errors)
             return errors
 
+    def validate_files_for_pas(self, raise_errors=True) -> dict | None:
+        fileset: FileSet | None = getattr(self, "file_set", None)
+        if not fileset:
+            return
+
+        files = fileset.files.annotate(
+            metadata=FilteredRelation(
+                "dataset_metadata", condition=models.Q(dataset_metadata__file_set=fileset)
+            ),
+            missing_use_category=models.Q(metadata__use_category__isnull=True),
+            missing_format=models.Q(characteristics__file_format_version__isnull=True),
+        )
+
+        try:
+            csv_format = FileFormatVersion.objects.get(
+                url="http://uri.suomi.fi/codelist/fairdata/file_format_version/code/text_csv"
+            )
+            missing_csv = models.Q(characteristics__file_format_version=csv_format) & (
+                models.Q(characteristics__csv_delimiter__isnull=True)
+                | models.Q(characteristics__csv_has_header__isnull=True)
+                | models.Q(characteristics__csv_record_separator__isnull=True)
+                | models.Q(characteristics__csv_quoting_char__isnull=True)
+                | models.Q(characteristics__encoding__isnull=True)
+            )
+            files = files.annotate(missing_csv_fields=missing_csv)
+        except FileFormatVersion.DoesNotExist:
+            logger.warning("CSV file format not found")
+            files = files.annotate(missing_csv_fields=Value(False))
+
+        # Limit how many file errors are returned
+        invalid_files = files.exclude(
+            missing_use_category=False, missing_format=False, missing_csv_fields=False
+        )[:100]
+
+        files_missing_use_category = sorted(
+            f.pathname for f in invalid_files if f.missing_use_category
+        )
+        files_missing_format = sorted(f.pathname for f in invalid_files if f.missing_format)
+        files_missing_csv_fields = sorted(
+            f.pathname for f in invalid_files if f.missing_csv_fields
+        )
+        errors = []
+        if files_missing_use_category:
+            errors.append(
+                {
+                    "error": "Missing dataset_metadata.use_category",
+                    "files": files_missing_use_category,
+                }
+            )
+        if files_missing_format:
+            errors.append(
+                {
+                    "error": "Missing characteristics.file_format_version",
+                    "files": files_missing_format,
+                }
+            )
+        if files_missing_csv_fields:
+            errors.append(
+                {
+                    "error": "CSV file characteristics missing encoding or one or more csv fields",
+                    "files": files_missing_csv_fields,
+                }
+            )
+
+        if errors:
+            error_dict = {"fileset": {"files": errors}}
+            if raise_errors:
+                raise ValidationError(error_dict)
+            return error_dict
+
     def validate_ready_for_pas(self):
         self.ensure_prefetch()
-        if errors := self.validate_published(raise_errors=False, require_pid=False):
+        errors = {}
+        if pub_errors := self.validate_published(raise_errors=False, require_pid=False):
+            errors.update(pub_errors)
             errors["ready_for_pas"] = {"approved": "Dataset needs to be ready for publication."}
+        if file_errors := self.validate_files_for_pas(raise_errors=False):
+            errors.update(file_errors)
+        if errors:
             raise ValidationError(errors)
 
     def validate_unique_fields(self):
