@@ -184,6 +184,7 @@ class DatasetFilter(filters.FilterSet):
             ("modified", "modified"),  # User writable
             ("record_modified", "record_modified"),  # Not user writable
             ("preservation__state", "preservation_state"),  # Needed for FDDPS
+            ("preservation__status_label", "preservation__status_label"),  # Needed for FDDPS
             ("id", "id"),  # Needed for FDDPS
         ),
         default="-modified",
@@ -205,6 +206,12 @@ class DatasetFilter(filters.FilterSet):
         method="filter_preservation_state",
         label="preservation_state",
         field_name="preservation__state",
+    )
+
+    preservation__status_label = MultipleCharFilter(
+        method="filter_preservation_status_label",
+        label="preservation status label",
+        field_name="preservation__status_label"
     )
 
     projects__title = MultipleCharFilter(
@@ -420,6 +427,37 @@ class DatasetFilter(filters.FilterSet):
             # If dataset's preservation entry does not exist, it's considered
             # to have the default value -1 (NONE)
             if str(Preservation.PreservationState.NONE) in states:
+                result = result.filter(state_query | Q(preservation__isnull=True))
+            else:
+                result = result.filter(state_query)
+        return result.distinct()
+
+    def filter_preservation_status_label(self, queryset, name, value):
+        result = queryset
+        for states in value:
+            invalid_states = [
+                str(state)
+                for state in states
+                if str(state) not in Preservation.PreservationStatusLabel
+            ]
+
+            if invalid_states:
+                raise ValidationError(
+                    {
+                        "preservation": {
+                            "state": (
+                                f"The following status labels are not valid: "
+                                f"{', '.join(invalid_states)}"
+                            )
+                        }
+                    }
+                )
+
+            state_query = Q(preservation__status_label__in=states)
+
+            # If dataset's preservation entry does not exist, it's considered
+            # to have the default value of "READY_FOR_PROCESSING"
+            if str(Preservation.PreservationStatusLabel.READY_FOR_PROCESSING) in states:
                 result = result.filter(state_query | Q(preservation__isnull=True))
             else:
                 result = result.filter(state_query)

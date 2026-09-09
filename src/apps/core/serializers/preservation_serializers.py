@@ -38,6 +38,7 @@ class PreservationModelSerializer(CommonModelSerializer):
             "preservation_identifier",
             "state",
             "state_modified",
+            "status_label",
             "description",
             "reason_description",
             "dataset_version",

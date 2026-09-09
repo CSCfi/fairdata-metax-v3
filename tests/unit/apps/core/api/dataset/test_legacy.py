@@ -386,6 +386,7 @@ def test_legacy_dataset_preservation_fields(
         "id": matchers.Any(),
         "contract": str(contract.id),
         "state": 20,
+        "status_label": "ready_for_processing",
         "state_modified": matchers.DateTimeStr(),
         "description": {"und": "oke"},
         "reason_description": "Plz preserve",

@@ -13,6 +13,7 @@ def preservation_dataset_json(dataset_a_json, contract_a):
         "preservation": {
             "contract": contract_a.json()["id"],
             "state": 0,
+            "status_label": "has_been_reset",
             "description": {"en": "Test preservation description"},
             "reason_description": "Test preservation reason description",
         },
@@ -176,6 +177,17 @@ def test_update_dataset_preservation_invalid_state(admin_client, preservation_da
 
 
 @pytest.mark.usefixtures("data_catalog", "reference_data")
+def test_update_dataset_preservation_status_label(admin_client, preservation_dataset):
+    resp = admin_client.patch(
+        f"/v3/datasets/{preservation_dataset['id']}/preservation",
+        {"status_label": "waiting_for_user_input"},
+        content_type="application/json"
+    )
+    assert resp.status_code == 200
+    assert resp.json()["status_label"] == "waiting_for_user_input"
+
+
+@pytest.mark.usefixtures("data_catalog", "reference_data")
 def test_update_dataset_preservation_state_remove_contract_error(
     admin_client, preservation_dataset
 ):
@@ -226,6 +238,29 @@ def test_query_datasets_preservation_state(admin_client, preservation_dataset):
     resp = admin_client.get("/v3/datasets", {"preservation__state": "10,20"})
     assert resp.status_code == 200
     assert resp.json()["count"] == 0
+
+
+@pytest.mark.usefixtures("data_catalog", "reference_data")
+def test_query_datasets_preservation_status_label(admin_client, preservation_dataset):
+    """
+    Query datasets that have the given preservation status label
+    """
+    # One dataset with status label HAS_BEEN_RESET
+    resp = admin_client.get(
+        "/v3/datasets", {"preservation__status_label": "has_been_reset,in_digital_preservation"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["count"] == 1
+    assert resp.json()["results"][0]["id"] == preservation_dataset["id"]
+
+    # No datasets with these preservation status labels
+    resp = admin_client.get(
+        "/v3/datasets",
+        {"preservation__status_label": "in_digital_preservation,waiting_for_user_input"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["count"] == 0
+
 
 
 @pytest.mark.usefixtures("data_catalog", "reference_data")
@@ -332,6 +367,7 @@ def test_get_dataset_nonexisting_preservation(
     assert resp.data == {
         "reason_description": "",
         "state": -1,
+        "status_label": "ready_for_processing",
         "pas_package_created": False,
         "pas_process_running": False,
     }
@@ -358,6 +394,7 @@ def test_patch_dataset_nonexisting_preservation(
         "id": matchers.Any(),
         "reason_description": "testing patch",
         "state": -1,
+        "status_label": "ready_for_processing",
         "pas_package_created": False,
         "pas_process_running": False,
         "preservation_identifier": dataset["persistent_identifier"],
