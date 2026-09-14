@@ -704,6 +704,13 @@ class DatasetViewSet(CommonModelViewSet):
         dataset.signal_update()
         return response.Response(out_data, status=status.HTTP_200_OK)
 
+    @action(detail=True, url_path="check-ready-for-pas")
+    def check_ready_for_pas(self, request, pk=None):
+        """Check if dataset can be marked as ready for PAS."""
+        dataset: Dataset = self.get_object()
+        dataset = dataset.validate_ready_for_pas()
+        return response.Response("", status=status.HTTP_200_OK)
+
 
 class DatasetDirectoryViewSet(DirectoryViewSet):
     """API for browsing directories of a dataset."""

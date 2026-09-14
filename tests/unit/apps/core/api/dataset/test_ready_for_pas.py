@@ -32,6 +32,7 @@ def test_set_ready_for_pas(user_client, dataset_a_json, data_catalog, reference_
         },
         content_type="application/json",
     )
+    assert resp.status_code == 200
     assert resp.data["ready_for_pas"]["draft_for_pas"] is not None
     assert resp.data["ready_for_pas"].get("approved") is None
     assert resp.data["ready_for_pas"].get("approver") is None
@@ -44,7 +45,8 @@ def test_set_ready_for_pas(user_client, dataset_a_json, data_catalog, reference_
         },
         content_type="application/json",
     )
-    assert resp.data.get("ready_for_pas") is None
+    assert resp.status_code == 200
+    assert resp.data.get("ready_for_pas") == {}
 
 
 def test_ready_for_pas_validate_published(
@@ -113,10 +115,12 @@ def test_ready_for_pas_validate_files(
                 {
                     "error": "Missing dataset_metadata.use_category",
                     "files": ["/data.csv", "/more.pdf", "/readme.pdf"],
+                    "code": "missing_use_category",
                 },
                 {
                     "error": "Missing characteristics.file_format_version",
                     "files": ["/data.csv", "/more.pdf", "/readme.pdf"],
+                    "code": "missing_file_format_version",
                 },
             ]
         }
@@ -172,6 +176,7 @@ def test_ready_for_pas_validate_files(
                 {
                     "error": "Missing characteristics.file_format_version",
                     "files": ["/data.csv", "/more.pdf", "/readme.pdf"],
+                    "code": "missing_file_format_version",
                 },
             ]
         }
@@ -218,6 +223,7 @@ def test_ready_for_pas_validate_files(
         "fileset": {
             "files": [
                 {
+                    "code": "missing_csv_fields",
                     "error": "CSV file characteristics missing encoding or one or more csv fields",
                     "files": ["/data.csv"],
                 }
@@ -313,3 +319,37 @@ def test_copy_ready_for_pas(user_client, dataset_a_json, data_catalog, reference
     assert dataset.ready_for_pas
     assert copy.ready_for_pas
     assert dataset.ready_for_pas != copy.ready_for_pas
+
+
+def test_check_ready_for_pas(user_client, dataset_a_json, data_catalog, reference_data):
+    actors = dataset_a_json.pop("actors")
+    dataset_a_json["state"] = "draft"
+
+    resp = user_client.post("/v3/datasets", dataset_a_json, content_type="application/json")
+    assert resp.status_code == 201, resp.data
+
+    id_ = resp.data["id"]
+    resp = user_client.get(
+        f"/v3/datasets/{id_}/check-ready-for-pas",
+        content_type="application/json",
+    )
+    assert resp.status_code == 400, resp.data
+    data = resp.json()
+    assert data["ready_for_pas"]["approved"] == "Dataset needs to be ready for publication."
+    assert data["actors"] == [
+        "An actor with creator role is required.",
+        "Exactly one actor with publisher role is required.",
+    ]
+
+    resp = user_client.patch(
+        f"/v3/datasets/{id_}",
+        {"actors": actors},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.data
+
+    resp = user_client.get(
+        f"/v3/datasets/{id_}/check-ready-for-pas",
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.data

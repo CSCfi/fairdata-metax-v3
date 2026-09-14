@@ -111,4 +111,4 @@ class SetReadyForPASBodySerializer(StrictSerializer):
     approve = serializers.BooleanField(required=False)
 
     class Meta:
-        validators = [AnyOf(["draft", "approve"])]
+        validators = [AnyOf(["draft_for_pas", "approve"])]

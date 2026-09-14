@@ -1319,6 +1319,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             return errors
 
     def validate_files_for_pas(self, raise_errors=True) -> dict | None:
+        """Check that dataset files have required metadata for PAS."""
         fileset: FileSet | None = getattr(self, "file_set", None)
         if not fileset:
             return
@@ -1344,13 +1345,13 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             )
             files = files.annotate(missing_csv_fields=missing_csv)
         except FileFormatVersion.DoesNotExist:
-            logger.warning("CSV file format not found")
+            logger.warning("CSV file format not found in reference data")
             files = files.annotate(missing_csv_fields=Value(False))
 
-        # Limit how many file errors are returned
+        # Get files with errors, limit how many files are returned
         invalid_files = files.exclude(
             missing_use_category=False, missing_format=False, missing_csv_fields=False
-        )[:100]
+        )[:1000]
 
         files_missing_use_category = sorted(
             f.pathname for f in invalid_files if f.missing_use_category
@@ -1363,6 +1364,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         if files_missing_use_category:
             errors.append(
                 {
+                    "code": "missing_use_category",
                     "error": "Missing dataset_metadata.use_category",
                     "files": files_missing_use_category,
                 }
@@ -1370,6 +1372,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         if files_missing_format:
             errors.append(
                 {
+                    "code": "missing_file_format_version",
                     "error": "Missing characteristics.file_format_version",
                     "files": files_missing_format,
                 }
@@ -1377,6 +1380,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         if files_missing_csv_fields:
             errors.append(
                 {
+                    "code": "missing_csv_fields",
                     "error": "CSV file characteristics missing encoding or one or more csv fields",
                     "files": files_missing_csv_fields,
                 }

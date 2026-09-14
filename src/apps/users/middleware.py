@@ -1,6 +1,5 @@
 from django.conf import settings
 
-
 class SameOriginCookiesMiddleware:
     """Allow only specific cookies in CORS requests.
 
