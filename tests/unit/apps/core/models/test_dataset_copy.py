@@ -165,6 +165,7 @@ def test_dataset_copied_fields():
         "dataset.provenance.used_entity.type",
         "dataset.rationales.rationale",
         "dataset.ready_for_pas.approver",
+        "dataset.schema_extension",
         "dataset.relation.entity.type",
         "dataset.relation.relation_type",
         "dataset.remote_resources.data_service",
@@ -192,6 +193,7 @@ def test_dataset_copied_fields():
         "dataset.sync_status",
         "dataset.index_entries",
         "dataset.download_shares",
+        "dataset.schema_extension_fields",  # EAV rows are rebuilt via sync_for_dataset after copy
     }
 
 
@@ -291,6 +293,7 @@ def test_dataset_draft_merge_fields():
         "rems_publish_error",
         "rems_resources",
         "state",
+        "schema_extension_fields",  # EAV rows are rebuilt via sync_for_dataset after merge
         "sync_status",
         "system_creator",
     }

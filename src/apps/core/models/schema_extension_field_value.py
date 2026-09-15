@@ -1,4 +1,41 @@
-from django.db import models
+from django.db import models, transaction
+
+
+class SchemaExtensionFieldValueManager(models.Manager):
+    def sync_for_dataset(self, dataset):
+        """Rebuild EAV rows for a dataset from its schema_extension_data blob."""
+        with transaction.atomic():
+            self.filter(dataset=dataset).delete()
+            schema = dataset.schema_extension
+            data = dataset.schema_extension_data
+            if not schema or not data:
+                return
+
+            properties = schema.schema_json.get("properties", {})
+            rows = []
+            for field_name, value in data.items():
+                field_schema = properties.get(field_name, {})
+                field_type = field_schema.get("type")
+                field_format = field_schema.get("format")
+
+                row = SchemaExtensionFieldValue(
+                    dataset=dataset,
+                    schema_extension=schema,
+                    field_name=field_name,
+                )
+                if field_type == "integer":
+                    row.value_int = value
+                elif field_type == "number":
+                    row.value_float = value
+                elif field_type == "boolean":
+                    row.value_bool = value
+                elif field_type == "string" and field_format == "date":
+                    row.value_date = value
+                else:  # string, enum (no type), or unknown
+                    row.value_text = value
+                rows.append(row)
+
+            self.bulk_create(rows)
 
 
 class SchemaExtensionFieldValue(models.Model):
@@ -10,17 +47,11 @@ class SchemaExtensionFieldValue(models.Model):
 
     id = models.AutoField(primary_key=True, editable=False)
 
-    # Phase 2: uncomment to link EAV rows to their dataset. This is intentionally
-    # left out of Phase 1 to keep the MR scope focused on the schema storage foundation.
-    # When added, sync_for_dataset() on the manager will populate these rows after
-    # every dataset save that touches schema_extension or schema_extension_data.
-    #
-    # dataset = models.ForeignKey(
-    #     "core.Dataset",
-    #     on_delete=models.CASCADE,
-    #     related_name="schema_extension_fields",
-    # )
-
+    dataset = models.ForeignKey(
+        "core.Dataset",
+        on_delete=models.CASCADE,
+        related_name="schema_extension_fields",
+    )
     schema_extension = models.ForeignKey(
         "core.SchemaExtension",
         on_delete=models.PROTECT,
@@ -34,6 +65,8 @@ class SchemaExtensionFieldValue(models.Model):
     value_float = models.FloatField(null=True, blank=True)
     value_bool = models.BooleanField(null=True, blank=True)
     value_date = models.DateField(null=True, blank=True)
+
+    objects = SchemaExtensionFieldValueManager()
 
     class Meta:
         ordering = ["id"]

@@ -46,6 +46,7 @@ from apps.core.services.pid_ms_client import PIDMSClient, ServiceUnavailableErro
 from apps.files.models import File
 from apps.rems.rems_service import REMSService
 from apps.users.models import AdminOrganization, MetaxUser
+from apps.core.models.schema_extension_field_value import SchemaExtensionFieldValue
 
 from .meta import CatalogRecord, OtherIdentifier
 
@@ -180,6 +181,8 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         "removed",
         "spatial",
         "temporal",
+        "schema_extension",
+        "schema_extension_data",
         "theme",
         "title",
     ]
@@ -236,6 +239,14 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         blank=True,
     )
     pid_generated_by_fairdata = models.BooleanField(default=False)
+    schema_extension = models.ForeignKey(
+        "core.SchemaExtension",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="datasets",
+    )
+    schema_extension_data = models.JSONField(null=True, blank=True)
 
     class StateChoices(models.TextChoices):
         PUBLISHED = "published", _("Published")
@@ -761,6 +772,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             ready_for_pas = ready_for_pas.copier.copy(ready_for_pas)
 
         copy = self.copier.copy(self, new_values=new_values)
+        SchemaExtensionFieldValue.objects.sync_for_dataset(copy)
 
         if ready_for_pas:
             copy.ready_for_pas = ready_for_pas
@@ -961,6 +973,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             # skip Dataset.save to avoid validation
             models.Model.save(dft)
         self.save()
+        SchemaExtensionFieldValue.objects.sync_for_dataset(self)
         self.next_draft = None  # Remove cached related object
 
         # Refresh draft from db to ensure nested child properties

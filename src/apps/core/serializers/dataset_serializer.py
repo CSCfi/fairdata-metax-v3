@@ -57,6 +57,8 @@ from apps.core.serializers.preservation_serializers import (
 )
 from apps.core.serializers.project_serializer import ProjectModelSerializer
 from apps.core.serializers.dataset_sensitivity_serializer import DatasetDataSensitivitySerializer
+from apps.core.serializers.dataset_schema_extension_serializer import DatasetSchemaExtensionSerializer
+from apps.core.models import SchemaExtensionFieldValue
 
 # for preventing circular import, using submodule instead of apps.core.serializers
 from apps.core.serializers.provenance_serializers import ProvenanceModelSerializer
@@ -216,6 +218,7 @@ class DatasetSerializer(CommonNestedModelSerializer, SerializerCacheSerializer):
     )
     pid_generated_by_fairdata = serializers.BooleanField(read_only=True)
     ready_for_pas = ReadyForPASModelSerializer(read_only=True)
+    schema_extension = DatasetSchemaExtensionSerializer(source="*", required=False, allow_null=True)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -345,6 +348,11 @@ class DatasetSerializer(CommonNestedModelSerializer, SerializerCacheSerializer):
             if not self._validated_data.get("metadata_owner"):
                 self._validated_data["metadata_owner"] = {}
         instance = super().save(**kwargs)
+        # Only sync EAV rows when the request actually touched schema_extension fields.
+        # If neither key is in validated_data, DRF skipped the field entirely (SkipField),
+        # meaning the schema extension was not part of this request and the rows are already correct.
+        if "schema_extension" in self._validated_data or "schema_extension_data" in self._validated_data:
+            SchemaExtensionFieldValue.objects.sync_for_dataset(instance)
         instance.update_index()
         return instance
 
@@ -530,14 +538,15 @@ class DatasetSerializer(CommonNestedModelSerializer, SerializerCacheSerializer):
             "preservation",
             "projects",
             "provenance",
+            "ready_for_pas",
             "relation",
             "remote_resources",
+            "schema_extension",
             "spatial",
             "state",
             "temporal",
             "theme",
             "title",
-            "ready_for_pas",
             *read_only_fields,
         )
         # Fields only writable by PAS
