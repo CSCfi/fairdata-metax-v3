@@ -7,8 +7,8 @@ from django.contrib.gis.db.models import GeometryField
 from django.contrib.gis.geos import GEOSGeometry
 from django.contrib.gis.measure import D
 from django.core.cache import caches
-from django.db.models import Exists, OuterRef, Q, QuerySet
-from django.db.models.functions import Cast
+from django.db.models import Exists, OuterRef, Q, QuerySet, TextField, Value
+from django.db.models.functions import Cast, Coalesce
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as filters
 from django_filters.fields import CSVWidget
@@ -46,7 +46,6 @@ class DatasetIndexEntryFilter(filters.MultipleChoiceFilter):
             return self.parent.request
         except AttributeError:
             return None
-
     def filter(self, qs, value):
         if not value:
             return qs
@@ -75,6 +74,38 @@ class DatasetIndexEntryFilter(filters.MultipleChoiceFilter):
             qs = qs.filter(Exists(index_query))
 
         return qs
+
+
+class DatasetOrdering(DefaultValueOrdering):
+    def get_ordering_value(self, param):
+        if param in ("-preservation__status_label", "preservation__status_label"):
+            descending = param[0] == "-"
+            return "-dpres_status" if descending else "dpres_status"
+
+        return super().get_ordering_value(param)
+
+    def filter(self, qs, value):
+        if not value:
+            return super().filter(qs, value)
+
+        dpres_status_label_used = any(
+            v in ("-preservation__status_label", "preservation__status_label") for v in value
+        )
+
+        if dpres_status_label_used:
+            # If we're sorting by 'preservation__status_label', ensure any NULL value is
+            # interpreted as 'ready_for_processing'. Metax does not populate 'preservation'
+            # rows for datasets until they're actually modified, so we have to
+            # treat NULLs equally to the default value.
+            qs = qs.annotate(
+                dpres_status=Coalesce(
+                    "preservation__status_label",
+                    Value(str(Preservation.PreservationStatusLabel.READY_FOR_PROCESSING)),
+                    output_field=TextField()
+                )
+            )
+
+        return super().filter(qs, value)
 
 
 class DatasetFilter(filters.FilterSet):
@@ -178,7 +209,7 @@ class DatasetFilter(filters.FilterSet):
         label="metadata owner user",
     )
 
-    ordering = DefaultValueOrdering(
+    ordering = DatasetOrdering(
         fields=(
             ("created", "created"),
             ("modified", "modified"),  # User writable

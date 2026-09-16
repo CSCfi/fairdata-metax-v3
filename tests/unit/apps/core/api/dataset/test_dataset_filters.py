@@ -608,6 +608,60 @@ def test_list_datasets_with_ordering(
     )
 
 
+@pytest.mark.usefixtures("data_catalog", "reference_data")
+def test_list_datasets_with_preservation_status_label_ordering(admin_client):
+    dataset_a = factories.DatasetFactory(
+        preservation=factories.PreservationFactory(status_label="interrupted")
+    )
+    dataset_b = factories.DatasetFactory(
+        preservation=factories.PreservationFactory(status_label="rejected")
+    )
+    dataset_c = factories.DatasetFactory()
+    dataset_d = factories.DatasetFactory(
+        preservation=factories.PreservationFactory(status_label="waiting_for_approval")
+    )
+    dataset_e = factories.DatasetFactory(
+        preservation=factories.PreservationFactory(status_label="ready_for_processing")
+    )
+
+
+    first_id = str(dataset_a.id)
+    second_id = str(dataset_c.id)
+    third_id = str(dataset_e.id)
+    fourth_id = str(dataset_b.id)
+    fifth_id = str(dataset_d.id)
+
+    # Retrieve datasets in ascending order by status label. Results are sorted alphabetically.
+    # Datasets without preservation data default to 'ready_for_processing'.
+    res = admin_client.get("/v3/datasets?ordering=preservation__status_label")
+    results = res.data["results"]
+
+    assert results[0]["id"] == first_id
+
+    # Second and third results
+    # (explicit 'ready_for_processing' and empty preservation defaulting to 'ready_for_processing')
+    # can be in either order
+    assert results[1]["id"] in [second_id, third_id]
+    assert results[2]["id"] in [second_id, third_id]
+
+    assert results[3]["id"] == fourth_id
+    assert results[4]["id"] == fifth_id
+
+    # Retrieve datasets in descending order
+    res = admin_client.get("/v3/datasets?ordering=-preservation__status_label")
+    results = res.data["results"]
+
+    assert results[4]["id"] == first_id
+
+    # Second and third results (explicit 'ready_for_processing' and empty preservation) can
+    # be in either order
+    assert results[3]["id"] in [second_id, third_id]
+    assert results[2]["id"] in [second_id, third_id]
+
+    assert results[1]["id"] == fourth_id
+    assert results[0]["id"] == fifth_id
+
+
 def test_list_datasets_with_if_modified_since_header(
     admin_client, dataset_a_json, dataset_b_json, data_catalog, reference_data
 ):
