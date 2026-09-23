@@ -124,7 +124,12 @@ class AccessRights(AbstractChildProperty):
             return False
         if not getattr(user, "fairdata_username", None):
             return False
-        return bool(REMSService().get_user_entitlements_for_dataset(user, dataset))
+
+        key = (user.id, dataset.id)
+        cache = self._rems_entitlement_cache
+        if key not in cache:
+            cache[key] = bool(REMSService().get_user_entitlements_for_dataset(user, dataset))
+        return cache[key]
 
     def is_data_available(self, request, dataset: "Dataset"):
         """Check if dataset data should be available to request user.
@@ -172,3 +177,4 @@ class AccessRights(AbstractChildProperty):
         # Store previous values to make it easier to detect when they change
         self.previous_access_type_id = self.access_type_id
         self.previous_available = self.available
+        self._rems_entitlement_cache = {}

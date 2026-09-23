@@ -732,6 +732,11 @@ class DatasetDirectoryViewSet(DirectoryViewSet):
         params["dataset"] = dataset_id
         params["exclude_dataset"] = False
         params["include_all"] = False
+
+        # This check is redundant (called later by DirectoriesAccessPolicy) but
+        # doing it also here provides more consistent error messages
+        self.access_policy.check_view_dataset_file_metadata(self.request, dataset_id=dataset_id)
+
         try:
             file_set = FileSet.objects.get(dataset_id=dataset_id)
             storage = file_set.storage

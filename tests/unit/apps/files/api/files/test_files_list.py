@@ -126,7 +126,7 @@ def test_files_get_dataset_files_anonymous_nonpublic(client, dataset):
         {"dataset": dataset.id},
         content_type="application/json",
     )
-    assert res.data["count"] == 0
+    assert res.status_code == 404
 
 
 def test_files_get_dataset_files_anonymous_published(client, dataset):
@@ -145,7 +145,7 @@ def test_files_get_dataset_files_non_owner_nonpublic(user_client, dataset):
         {"dataset": dataset.id},
         content_type="application/json",
     )
-    assert res.data["count"] == 0
+    assert res.status_code == 404, res.json()
 
 
 def test_files_get_dataset_files_non_owner_published(user_client, dataset):

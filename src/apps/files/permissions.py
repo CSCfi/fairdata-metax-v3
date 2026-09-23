@@ -1,7 +1,16 @@
 from django.conf import settings
+from rest_framework import exceptions
 
+from apps.common.helpers import is_valid_uuid
 from apps.common.permissions import BaseAccessPolicy
 from apps.files.models.file import File
+
+
+class FileMetadataAccessDenied(exceptions.PermissionDenied):
+    def __init__(self, *args, status_code=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if status_code is not None:
+            self.status_code = status_code
 
 
 class BaseFilesAccessPolicy(BaseAccessPolicy):
@@ -10,10 +19,16 @@ class BaseFilesAccessPolicy(BaseAccessPolicy):
     ]
 
     @classmethod
-    def can_view_dataset_file_metadata(cls, request, dataset_id):
-        # Allow viewing dataset files if user can view dataset and the access rights allow it
+    def check_view_dataset_file_metadata(cls, request, dataset_id) -> None:
+        """Check if user can view dataset and its file metadata.
+
+        Raises FileMetadataAccessDenied if metadata is not available.
+        """
         from apps.core.models import Dataset
         from apps.core.permissions import DatasetAccessPolicy
+
+        if not is_valid_uuid(dataset_id):
+            raise exceptions.ValidationError({"dataset": f"'{dataset_id}' is not a valid UUID."})
 
         datasets = Dataset.available_objects.all()
         dataset: Dataset | None = (
@@ -24,20 +39,33 @@ class BaseFilesAccessPolicy(BaseAccessPolicy):
             .first()
         )
         if dataset is None:
-            return False
+            raise FileMetadataAccessDenied(
+                detail="Dataset not found or you do not have permission to access it",
+                status_code=404,
+            )
 
         access_rights = dataset.access_rights
 
         if access_rights and access_rights.show_file_metadata:
-            return True
+            return
 
         if dataset.has_permission_to_view_restricted_data(request.user):
+            return
+
+        if access_rights and access_rights.is_data_available(request, dataset):
+            return
+
+        raise FileMetadataAccessDenied(
+            detail="You do not have permission to view file metadata of this dataset"
+        )
+
+    @classmethod
+    def can_view_dataset_file_metadata(cls, request, dataset_id) -> bool:
+        try:
+            cls.check_view_dataset_file_metadata(request, dataset_id)
             return True
-
-        if access_rights:
-            return access_rights.is_data_available(request, dataset)
-
-        return False
+        except FileMetadataAccessDenied:
+            return False
 
     @classmethod
     def can_edit_dataset(cls, request, dataset_id):
@@ -107,10 +135,8 @@ class FilesAccessPolicy(BaseFilesAccessPolicy):
         elif request.user.groups.filter(name__in=service_groups).exists():
             return queryset
         elif dataset_id:
-            if cls.can_view_dataset_file_metadata(request, dataset_id):
-                return queryset
-            else:
-                return queryset.none()
+            cls.check_view_dataset_file_metadata(request, dataset_id)
+            return queryset
         else:
             csc_projects = getattr(request.user, "csc_projects", [])
             return queryset.filter(storage__csc_project__in=csc_projects)
@@ -171,13 +197,11 @@ class DirectoriesAccessPolicy(BaseFilesAccessPolicy):
         params = view.query_params
         csc_projects = getattr(request.user, "csc_projects", [])
         if dataset_id := params["dataset"]:
-            can_view_dataset_files = self.can_view_dataset_file_metadata(request, dataset_id)
+            self.check_view_dataset_file_metadata(request, dataset_id)
             if params["exclude_dataset"] or params["include_all"]:
                 has_project = params["csc_project"] in csc_projects
-                return (can_view_dataset_files and has_project) or self.can_edit_dataset(
-                    request, dataset_id
-                )
-            return can_view_dataset_files
+                return has_project or self.can_edit_dataset(request, dataset_id)
+            return True
         else:
             has_project = params["csc_project"] in csc_projects
             return has_project

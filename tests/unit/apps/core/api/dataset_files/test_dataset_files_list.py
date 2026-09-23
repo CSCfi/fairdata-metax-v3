@@ -145,11 +145,9 @@ def test_dataset_files_with_file_metadata_hidden(
     )
 
     res = client.get(url)
-    assert res.status_code == 200
-    assert_nested_subdict(
-        {"results": []},
-        res.data,
-        check_list_length=True,
+    assert res.status_code == 403
+    assert (
+        res.json()["detail"] == "You do not have permission to view file metadata of this dataset"
     )
 
 
@@ -196,11 +194,16 @@ def test_dataset_restricted_files_data_access(user_client, dataset_with_files, d
 
     # No data access
     res = user_client.get(file_url)
-    assert res.status_code == 200
-    assert res.data["count"] == 0
+    assert res.status_code == 403
+    assert (
+        res.json()["detail"] == "You do not have permission to view file metadata of this dataset"
+    )
 
     res = user_client.get(dir_url)
     assert res.status_code == 403
+    assert (
+        res.json()["detail"] == "You do not have permission to view file metadata of this dataset"
+    )
 
     # Data access from group
     user_client._user.groups.add(group)
@@ -212,3 +215,20 @@ def test_dataset_restricted_files_data_access(user_client, dataset_with_files, d
     res = user_client.get(dir_url)
     assert res.status_code == 200
     assert res.data["count"] == 2
+
+
+def test_dataset_not_available(user_client, dataset_with_files, data_urls):
+    group = Group.objects.create(name="data_access")
+    dataset_with_files.data_catalog.dataset_groups_restricted_data_access.add(group)
+
+    file_url = data_urls(dataset_with_files)["files"]
+    dir_url = data_urls(dataset_with_files)["directories"]
+
+    # Unpublished dataset
+    res = user_client.get(file_url)
+    assert res.status_code == 404
+    assert res.json()["detail"] == "Dataset not found or you do not have permission to access it"
+
+    res = user_client.get(dir_url)
+    assert res.status_code == 404
+    assert res.json()["detail"] == "Dataset not found or you do not have permission to access it"

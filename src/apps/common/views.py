@@ -312,6 +312,15 @@ class QueryProfilingMixin(viewsets.ViewSet):
 class CommonViewSet(QueryProfilingMixin, QueryParamsMixin, viewsets.ViewSet):
     """ViewSet with common functionality."""
 
+    def permission_denied(self, request, message=None, code=None):
+        """If request is not permitted, determine what kind of exception to raise."""
+        if request.authenticators and not request.successful_authenticator:
+            raise exceptions.NotAuthenticated(detail=message, code=code)
+        # Special case for resource being temporarily unavailable for modification
+        if code == "locked":
+            raise ResourceLocked(detail=message, code=code)
+        raise exceptions.PermissionDenied(detail=message, code=code)
+
 
 class CommonModelViewSet(
     QueryProfilingMixin,
@@ -332,7 +341,7 @@ class CommonModelViewSet(
     def permission_denied(self, request, message=None, code=None):
         """If request is not permitted, determine what kind of exception to raise."""
         if request.authenticators and not request.successful_authenticator:
-            raise exceptions.NotAuthenticated()
+            raise exceptions.NotAuthenticated(detail=message, code=code)
         # Special case for resource being temporarily unavailable for modification
         if code == "locked":
             raise ResourceLocked(detail=message, code=code)

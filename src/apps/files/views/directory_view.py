@@ -1,6 +1,6 @@
 from datetime import datetime
 from operator import attrgetter
-from typing import TYPE_CHECKING, List
+from typing import TYPE_CHECKING
 
 from django.db.models import CharField, Count, F, Max, Min, Sum
 from django.db.models.functions import Cast, Concat
@@ -12,7 +12,10 @@ from rest_framework.response import Response
 
 from apps.common.helpers import cachalot_toggle, deduplicate_list, get_attr_or_item
 from apps.common.locks import lock_directory_cache
-from apps.common.serializers.fields import CommaSeparatedListField, ListValidChoicesField
+from apps.common.serializers.fields import (
+    CommaSeparatedListField,
+    ListValidChoicesField,
+)
 from apps.common.views import CommonViewSet
 from apps.core.models.catalog_record.fileset import FileSet
 from apps.files.helpers import (
@@ -29,7 +32,10 @@ from apps.files.serializers.directory_serializer import (
     DirectorySerializer,
     SubDirectorySerializer,
 )
-from apps.files.serializers.fields import OptionalSlashDirectoryPathField, StorageServiceField
+from apps.files.serializers.fields import (
+    OptionalSlashDirectoryPathField,
+    StorageServiceField,
+)
 
 if TYPE_CHECKING:
     from apps.core.models import Dataset, FileSet
@@ -152,10 +158,10 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
 
     def get_project_files(self, params):
         """Get relevant project files."""
-        filter_args = dict(
-            storage_id=params["storage_id"],
-        )
-        exclude_args = dict()
+        filter_args = {
+            "storage_id": params["storage_id"],
+        }
+        exclude_args = {}
         if params["dataset"]:
             if fileset := self.get_fileset(params):
                 if params["exclude_dataset"]:
@@ -277,7 +283,7 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
                 Cast("created", output_field=CharField()),
                 Cast("modified", output_field=CharField()),
             )
-            .order_by() # Sorted in aggregation
+            .order_by()  # Sorted in aggregation
         )
         return [
             Directory(
@@ -485,7 +491,7 @@ class DirectoryViewSet(CommonViewSet, AccessViewSetMixin, viewsets.ViewSet):
                 data["previous"] = remove_query_param(uri, "offset")
         return data
 
-    def get_matching_subdirectories(self, params, directories) -> List[dict]:
+    def get_matching_subdirectories(self, params, directories) -> list[dict]:
         """Get subdirectories that match the filters."""
         subdirs = [d for d in directories if d.parent is not None]  # exclude current dir
         if name := params.get("name"):

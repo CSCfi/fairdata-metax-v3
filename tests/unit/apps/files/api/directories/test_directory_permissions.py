@@ -91,7 +91,7 @@ def test_directory_permissions_dataset_anon_nonpublic(client, dataset_with_files
             "csc_project": dataset_with_files.file_set.storage.csc_project,
         },
     )
-    assert res.status_code == 403
+    assert res.status_code == 404
 
 
 def test_directory_permissions_dataset_anon_published(client, dataset_with_files):
