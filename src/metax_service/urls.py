@@ -67,6 +67,3 @@ if settings.ENABLE_SILK_PROFILER:
 
 if settings.NO_NGINX_PROXY:
     urlpatterns = urlpatterns + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
-
-if settings.ENABLE_DRF_TOKEN_AUTH:
-    urlpatterns = urlpatterns + [path("v3/drf-token-auth/", views.obtain_auth_token)]
