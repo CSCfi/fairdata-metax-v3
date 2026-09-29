@@ -2,11 +2,18 @@ import json
 import logging
 
 from django.conf import settings
+from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand
 
 import apps.files.factories as file_factories
 from apps.core import factories
-from apps.core.models import Contract, ContractContact, ContractService, DataCatalog, Dataset
+from apps.core.models import (
+    Contract,
+    ContractContact,
+    ContractService,
+    DataCatalog,
+    Dataset,
+)
 from apps.core.serializers import DataCatalogModelSerializer
 from apps.core.signals import sync_contract
 
@@ -23,6 +30,11 @@ class Command(BaseCommand):
         data_catalog = factories.DataCatalogFactory(
             id="urn:nbn:fi:att:data-catalog-test", allowed_pid_types=["URN", "DOI"]
         )
+        ida_group, _created = Group.objects.get_or_create(name="ida")
+        data_catalog.dataset_groups_create.add(ida_group)
+        data_catalog.dataset_groups_update.add(ida_group)
+        data_catalog.dataset_groups_admin.add(ida_group)
+
         harvested_data_catalog = factories.DataCatalogFactory(
             id="urn:nbn:fi:att:data-catalog-harvested-test", is_external="True"
         )
