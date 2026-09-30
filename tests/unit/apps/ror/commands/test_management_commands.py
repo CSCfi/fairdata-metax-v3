@@ -16,31 +16,31 @@ pytestmark = [pytest.mark.django_db]
 # Fixtures / helpers
 # ---------------------------------------------------------------------------
 
+
+def _record(ror_id: str, name: str, status: str = "active", types=None) -> dict:
+    return {
+        "id": ror_id,
+        "status": status,
+        "types": types or ["education"],
+        "domains": [],
+        "established": None,
+        "admin": {
+            "created": {"date": "2018-01-01", "schema_version": "1.0"},
+            "last_modified": {"date": "2023-01-01", "schema_version": "2.1"},
+        },
+        "names": [{"value": name, "types": ["label"], "lang": "en"}],
+        "external_ids": [],
+        "links": [],
+        "locations": [],
+        "relationships": [],
+    }
+
+
 _TWO_RECORDS = [
-    {
-        "id": "https://ror.org/000000101",
-        "name": "Fetch Org One",
-        "status": "active",
-        "types": ["Education"],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [{"value": "Fetch Org One", "type": "label", "lang": "en", "primary": True}],
-    },
-    {
-        "id": "https://ror.org/000000102",
-        "name": "Fetch Org Two",
-        "status": "inactive",
-        "types": ["Healthcare"],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [{"value": "Fetch Org Two", "type": "label", "lang": "en", "primary": True}],
-    },
+    _record("https://ror.org/000000101", "Fetch Org One", status="active", types=["education"]),
+    _record(
+        "https://ror.org/000000102", "Fetch Org Two", status="inactive", types=["healthcare"]
+    ),
 ]
 
 
@@ -67,8 +67,8 @@ def test_fetch_ror_dump_upserts_records(tmp_path: Path, monkeypatch: pytest.Monk
     call_command("fetch_ror_dump")
 
     assert RorOrganization.all_objects.count() == 2
-    assert RorOrganization.all_objects.filter(ror_id="https://ror.org/000000101").exists()
-    assert RorOrganization.all_objects.filter(ror_id="https://ror.org/000000102").exists()
+    assert RorOrganization.all_objects.filter(id="https://ror.org/000000101").exists()
+    assert RorOrganization.all_objects.filter(id="https://ror.org/000000102").exists()
 
 
 def test_fetch_ror_dump_propagates_zenodo_errors(monkeypatch: pytest.MonkeyPatch):
@@ -134,8 +134,8 @@ def test_fetch_ror_dump_source_url_file_loads_local_dump(tmp_path: Path):
     call_command("fetch_ror_dump", source_url=f"file://{json_path}")
 
     assert RorOrganization.all_objects.count() == 2
-    assert RorOrganization.all_objects.filter(ror_id="https://ror.org/000000101").exists()
-    assert RorOrganization.all_objects.filter(ror_id="https://ror.org/000000102").exists()
+    assert RorOrganization.all_objects.filter(id="https://ror.org/000000101").exists()
+    assert RorOrganization.all_objects.filter(id="https://ror.org/000000102").exists()
 
 
 def test_fetch_ror_dump_source_url_file_does_not_call_downloader(
@@ -204,13 +204,24 @@ def test_fetch_ror_dump_batch_size_splits_into_multiple_batches(tmp_path: Path):
 
 
 def test_fetch_ror_dump_default_batch_size_uses_single_batch(tmp_path: Path):
-    """With the default batch size, a small dump is upserted in a single batch."""
+    """With the default batch size (2000), a small dump is upserted in a single batch."""
     json_path = _write_dump(tmp_path / "ror.json")
 
     out = StringIO()
     call_command("fetch_ror_dump", source_url=f"file://{json_path}", stdout=out)
 
     assert "Processed 2 ROR records in 1 batches" in out.getvalue()
+
+
+def test_fetch_ror_dump_reports_unchanged_count_on_rerun(tmp_path: Path):
+    """Re-running against the same dump reports the records as unchanged, not upserted."""
+    json_path = _write_dump(tmp_path / "ror.json")
+    call_command("fetch_ror_dump", source_url=f"file://{json_path}")
+
+    out = StringIO()
+    call_command("fetch_ror_dump", source_url=f"file://{json_path}", stdout=out)
+
+    assert "Upserted 0, unchanged 2" in out.getvalue()
 
 
 # ---------------------------------------------------------------------------

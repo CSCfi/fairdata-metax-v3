@@ -1,284 +1,283 @@
 from __future__ import annotations
 
+import copy
+
 import pytest
 
 from apps.ror import ror_import
-from apps.ror.models import RorOrganization, RorOrganizationName
+from apps.ror.models import Geonames, GeonamesDetails, RorAdmin, RorOrganization
 
 pytestmark = [pytest.mark.django_db]
 
 
-_MINIMAL_RECORD = {
-    "id": "https://ror.org/012345678",
-    "name": "Example University",
-    "status": "active",
-    "types": ["Education"],
-    "locations": [
-        {
-            "geonames_details": {
-                "country_code": "FI",
-                "continent_code": "EU",
-                "administrative_area": "Uusimaa",
-            }
-        }
-    ],
-    "external_ids": {"ror": {"all": ["012345678"]}},
-    "links": ["https://www.example.fi"],
-    "redirects": [],
-    "relationships": [],
-    "names": [
-        {"value": "Example University", "type": "label", "lang": "en", "primary": True},
-        {"value": "Esimerkkikorkeakoulu", "type": "alias", "lang": "fi", "primary": False},
-    ],
-}
-
-
-# ---------------------------------------------------------------------------
-# parse_ror_record (T-15)
-# ---------------------------------------------------------------------------
-
-
-def test_parse_ror_record_returns_org_and_names_payloads():
-    """parse_ror_record extracts all fields into org_data and names_data."""
-    org_data, names_data = ror_import.parse_ror_record(_MINIMAL_RECORD)
-
-    assert org_data["ror_id"] == "https://ror.org/012345678"
-    assert org_data["primary_name"] == "Example University"
-    assert org_data["status"] == "active"
-    assert org_data["country_code"] == "FI"
-    assert org_data["country_subdivision_code"] == "Uusimaa"
-    assert org_data["continent_code"] == "EU"
-    assert org_data["external_ids"]["ror"]["all"] == ["012345678"]
-    assert org_data["raw_record"] is _MINIMAL_RECORD
-
-    assert len(names_data) == 2
-    label = next(n for n in names_data if n["type"] == "label")
-    alias = next(n for n in names_data if n["type"] == "alias")
-    assert label["name"] == "Example University"
-    assert label["is_primary"] is True
-    assert label["language"] == "en"
-    assert alias["name"] == "Esimerkkikorkeakoulu"
-    assert alias["is_primary"] is False
-    assert alias["language"] == "fi"
-
-
-def test_parse_ror_record_falls_back_to_top_level_name_when_names_missing():
-    """When no names array, the top-level name is used as primary label."""
+def _record(ror_id: str, **overrides) -> dict:
     record = {
-        "id": "https://ror.org/nnames0001",
-        "name": "Fallback University",
+        "id": ror_id,
         "status": "active",
-        "types": [],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-    }
-
-    org_data, names_data = ror_import.parse_ror_record(record)
-
-    assert len(names_data) == 1
-    assert names_data[0]["name"] == "Fallback University"
-    assert names_data[0]["type"] == RorOrganizationName.NAME_TYPE_LABEL
-    assert names_data[0]["is_primary"] is True
-
-
-def test_parse_ror_record_extracts_location_from_country_fallback():
-    """When geonames_details is absent, country.country_code is used."""
-    record = {
-        "id": "https://ror.org/locfall01",
-        "name": "Country Fallback Org",
-        "status": "active",
-        "types": [],
-        "locations": [{"country": {"country_code": "SE", "country_subdivision": "Stockholm"}}],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [],
-    }
-
-    org_data, _ = ror_import.parse_ror_record(record)
-
-    assert org_data["country_code"] == "SE"
-    assert org_data["country_subdivision_code"] == "Stockholm"
-    assert org_data["continent_code"] == ""
-
-
-def test_parse_ror_record_returns_empty_location_fields_when_no_locations():
-    """When locations is empty, country/continent fields are empty strings."""
-    record = {
-        "id": "https://ror.org/noloc0001",
-        "name": "No Location Org",
-        "status": "active",
-        "types": [],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [],
-    }
-
-    org_data, _ = ror_import.parse_ror_record(record)
-
-    assert org_data["country_code"] == ""
-    assert org_data["country_subdivision_code"] == ""
-    assert org_data["continent_code"] == ""
-
-
-# ---------------------------------------------------------------------------
-# upsert_organization_from_record
-# ---------------------------------------------------------------------------
-
-
-def test_upsert_creates_org_and_names_from_record():
-    """Upserting a record creates a RorOrganization with its names."""
-    org = ror_import.bulk_upsert_organizations_from_records([_MINIMAL_RECORD]).orgs[0]
-
-    assert org.id is not None
-    assert org.ror_id == "https://ror.org/012345678"
-    assert org.primary_name == "Example University"
-    assert org.status == "active"
-    assert org.country_code == "FI"
-    assert {n.name for n in org.names.all()} == {"Example University", "Esimerkkikorkeakoulu"}
-
-
-def test_upsert_is_idempotent_updates_existing_record():
-    """Upserting the same ROR ID twice updates the org, doesn't create a duplicate."""
-    first_record = {
-        "id": "https://ror.org/000000001",
-        "name": "First Name",
-        "status": "active",
-        "types": ["Education"],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [{"value": "First Name", "type": "label", "lang": "en", "primary": True}],
-    }
-    second_record = {
-        **first_record,
-        "name": "Updated Name",
-        "status": "inactive",
-        "names": [{"value": "Updated Name", "type": "label", "lang": "en", "primary": True}],
-    }
-
-    first_org = ror_import.bulk_upsert_organizations_from_records([first_record]).orgs[0]
-    second_org = ror_import.bulk_upsert_organizations_from_records([second_record]).orgs[0]
-
-    assert first_org.id == second_org.id
-    assert RorOrganization.all_objects.count() == 1
-    updated = RorOrganization.all_objects.get()
-    assert updated.primary_name == "Updated Name"
-    assert updated.status == "inactive"
-    assert list(updated.names.values_list("name", flat=True)) == ["Updated Name"]
-
-
-def test_upsert_skips_writes_when_record_unchanged():
-    """Upserting an identical record twice preserves existing DB row IDs."""
-    record = {
-        "id": "https://ror.org/999999999",
-        "name": "No Change University",
-        "status": "active",
-        "types": ["Education"],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
+        "types": ["education"],
+        "domains": ["example.fi"],
+        "established": 1920,
+        "admin": {
+            "created": {"date": "2018-11-14", "schema_version": "1.0"},
+            "last_modified": {"date": "2023-01-01", "schema_version": "2.1"},
+        },
         "names": [
-            {"value": "No Change University", "type": "label", "lang": "en", "primary": True}
+            {"value": "Example University", "types": ["ror_display", "label"], "lang": "en"},
+            {"value": "Esimerkkikorkeakoulu", "types": ["label"], "lang": "fi"},
         ],
-    }
-
-    first_org = ror_import.bulk_upsert_organizations_from_records([record]).orgs[0]
-    first_name_ids = {n.id for n in first_org.names.all()}
-
-    second_org = ror_import.bulk_upsert_organizations_from_records([record]).orgs[0]
-    second_name_ids = {n.id for n in second_org.names.all()}
-
-    assert second_org.id == first_org.id
-    assert second_name_ids == first_name_ids
-
-
-# ---------------------------------------------------------------------------
-# parse_ror_record — additional name edge cases
-# ---------------------------------------------------------------------------
-
-
-def test_parse_ror_record_accepts_name_key_in_names_array():
-    """Names using 'name' key (instead of 'value') are parsed correctly."""
-    record = {
-        "id": "https://ror.org/namekey001",
-        "name": "Name Key Org",
-        "status": "active",
-        "types": [],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [{"name": "Name Key Org", "type": "label", "lang": "en", "primary": True}],
-    }
-
-    _, names_data = ror_import.parse_ror_record(record)
-
-    assert len(names_data) == 1
-    assert names_data[0]["name"] == "Name Key Org"
-
-
-def test_parse_ror_record_skips_names_with_empty_value():
-    """Name entries with neither 'value' nor 'name' are silently skipped."""
-    record = {
-        "id": "https://ror.org/emptyname01",
-        "name": "Empty Name Org",
-        "status": "active",
-        "types": [],
-        "locations": [],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [
-            {"value": "", "type": "label", "lang": "en", "primary": False},
-            {"value": "Real Name", "type": "label", "lang": "en", "primary": True},
+        "external_ids": [
+            {"type": "grid", "all": ["grid.1.1"], "preferred": "grid.1.1"},
         ],
-    }
-
-    _, names_data = ror_import.parse_ror_record(record)
-
-    assert len(names_data) == 1
-    assert names_data[0]["name"] == "Real Name"
-
-
-def test_extract_location_uses_state_when_administrative_area_absent():
-    """geonames_details.state is used when administrative_area is not present."""
-    record = {
-        "id": "https://ror.org/stateloc01",
-        "name": "State Org",
-        "status": "active",
-        "types": [],
+        "links": [
+            {"type": "website", "value": "https://www.example.fi"},
+        ],
         "locations": [
             {
+                "geonames_id": 658225,
                 "geonames_details": {
-                    "country_code": "US",
-                    "continent_code": "NA",
-                    "state": "California",
-                }
+                    "continent_code": "eu",
+                    "continent_name": "Europe",
+                    "country_code": "FI",
+                    "country_name": "Finland",
+                    "country_subdivision_code": "18",
+                    "country_subdivision_name": "Uusimaa",
+                    "lat": 60.16952,
+                    "lng": 24.93545,
+                    "name": "Helsinki",
+                },
             }
         ],
-        "external_ids": {},
-        "links": [],
-        "redirects": [],
-        "relationships": [],
-        "names": [],
+        "relationships": [
+            {"id": "https://ror.org/parent0001", "type": "parent", "label": "Parent Org"},
+        ],
     }
+    record.update(overrides)
+    return record
 
-    org_data, _ = ror_import.parse_ror_record(record)
 
-    assert org_data["country_code"] == "US"
-    assert org_data["country_subdivision_code"] == "California"
-    assert org_data["continent_code"] == "NA"
+# ---------------------------------------------------------------------------
+# Creating new organizations
+# ---------------------------------------------------------------------------
+
+
+def test_upsert_creates_org_and_all_child_rows_from_record():
+    """Upserting a full record creates the organization and every child relation."""
+    record = _record("https://ror.org/012345678")
+
+    info = ror_import.bulk_upsert_organizations_from_records([record])
+
+    assert info.org_count == 1
+    assert info.upsert_count == 1
+    org = RorOrganization.all_objects.get(id="https://ror.org/012345678")
+    assert org.status == "active"
+    assert org.types == ["education"]
+    assert org.domains == ["example.fi"]
+    assert org.established == 1920
+
+    assert org.admin is not None
+    assert org.admin.created.date == "2018-11-14"
+    assert org.admin.created.schema_version == "1.0"
+    assert org.admin.last_modified.date == "2023-01-01"
+    assert org.admin.last_modified.schema_version == "2.1"
+
+    names = {n.value: n for n in org.names.all()}
+    assert set(names) == {"Example University", "Esimerkkikorkeakoulu"}
+    assert set(names["Example University"].types) == {"ror_display", "label"}
+
+    ext_id = org.external_ids.get()
+    assert ext_id.type == "grid"
+    assert ext_id.all == ["grid.1.1"]
+    assert ext_id.preferred == "grid.1.1"
+
+    link = org.links.get()
+    assert link.type == "website"
+    assert link.value == "https://www.example.fi"
+
+    location = org.locations.get()
+    assert location.geonames_id == 658225
+    assert location.geonames_details.country_code == "FI"
+    assert location.geonames_details.name == "Helsinki"
+
+    relationship = org.relationships.get()
+    assert relationship.ror_id == "https://ror.org/parent0001"
+    assert relationship.type == "parent"
+
+
+def test_upsert_multiple_records_in_one_batch():
+    """A batch of several records upserts each of them independently."""
+    records = [_record("https://ror.org/batch0001"), _record("https://ror.org/batch0002")]
+
+    info = ror_import.bulk_upsert_organizations_from_records(records)
+
+    assert info.org_count == 2
+    assert info.upsert_count == 2
+    assert RorOrganization.all_objects.count() == 2
+
+
+def test_return_orgs_false_skips_returning_organizations():
+    """return_orgs=False still counts records but doesn't populate .orgs."""
+    record = _record("https://ror.org/noorgs001")
+
+    info = ror_import.bulk_upsert_organizations_from_records([record], return_orgs=False)
+
+    assert info.org_count == 1
+    assert info.upsert_count == 1
+    assert info.orgs == []
+    assert RorOrganization.all_objects.filter(id="https://ror.org/noorgs001").exists()
+
+
+# ---------------------------------------------------------------------------
+# Change detection via admin.last_modified
+# ---------------------------------------------------------------------------
+
+
+def test_upsert_skips_unchanged_record_based_on_last_modified():
+    """Re-importing a record with an identical admin.last_modified is a no-op."""
+    record = _record("https://ror.org/unchanged1")
+    ror_import.bulk_upsert_organizations_from_records([record])
+
+    org_before = RorOrganization.all_objects.get(id="https://ror.org/unchanged1")
+    admin_pk_before = org_before.admin_id
+    name_ids_before = set(org_before.names.values_list("id", flat=True))
+
+    info = ror_import.bulk_upsert_organizations_from_records([copy.deepcopy(record)])
+
+    assert info.org_count == 1
+    assert info.upsert_count == 0
+    org_after = RorOrganization.all_objects.get(id="https://ror.org/unchanged1")
+    assert org_after.admin_id == admin_pk_before
+    assert set(org_after.names.values_list("id", flat=True)) == name_ids_before
+
+
+def test_upsert_replaces_child_rows_when_last_modified_changes():
+    """A changed admin.last_modified triggers a full replace of names and other children."""
+    record = _record("https://ror.org/changed001")
+    ror_import.bulk_upsert_organizations_from_records([record])
+
+    updated_record = _record(
+        "https://ror.org/changed001",
+        names=[{"value": "Renamed University", "types": ["label"], "lang": "en"}],
+    )
+    updated_record["admin"]["last_modified"] = {"date": "2024-06-01", "schema_version": "2.1"}
+
+    info = ror_import.bulk_upsert_organizations_from_records([updated_record])
+
+    assert info.upsert_count == 1
+    org = RorOrganization.all_objects.get(id="https://ror.org/changed001")
+    assert list(org.names.values_list("value", flat=True)) == ["Renamed University"]
+    assert org.admin.last_modified.date == "2024-06-01"
+
+
+def test_upsert_treats_schema_version_only_change_as_changed():
+    """A bumped schema_version with the same date still counts as a change."""
+    record = _record("https://ror.org/schemabump")
+    ror_import.bulk_upsert_organizations_from_records([record])
+
+    bumped = _record("https://ror.org/schemabump")
+    bumped["admin"]["last_modified"]["schema_version"] = "3.0"
+
+    info = ror_import.bulk_upsert_organizations_from_records([bumped])
+
+    assert info.upsert_count == 1
+
+
+def test_upsert_reuses_existing_admin_row_on_update():
+    """Updating an existing organization's admin dates updates in place, no new RorAdmin row."""
+    record = _record("https://ror.org/adminreuse")
+    ror_import.bulk_upsert_organizations_from_records([record])
+    admin_count_before = RorAdmin.objects.count()
+    admin_pk_before = RorOrganization.all_objects.get(id="https://ror.org/adminreuse").admin_id
+
+    updated = _record("https://ror.org/adminreuse")
+    updated["admin"]["last_modified"] = {"date": "2025-01-01", "schema_version": "2.1"}
+    ror_import.bulk_upsert_organizations_from_records([updated])
+
+    assert RorAdmin.objects.count() == admin_count_before
+    org = RorOrganization.all_objects.get(id="https://ror.org/adminreuse")
+    assert org.admin_id == admin_pk_before
+    assert org.admin.last_modified.date == "2025-01-01"
+
+
+# ---------------------------------------------------------------------------
+# Locations: GeonamesDetails cleanup on replace
+# ---------------------------------------------------------------------------
+
+
+def test_upsert_does_not_orphan_geonames_details_on_replace():
+    """Replacing a changed organization's locations leaves no orphaned GeonamesDetails rows."""
+    record = _record("https://ror.org/geoclean01")
+    ror_import.bulk_upsert_organizations_from_records([record])
+    assert GeonamesDetails.objects.count() == 1
+    assert Geonames.objects.count() == 1
+
+    updated = _record("https://ror.org/geoclean01", locations=[])
+    updated["admin"]["last_modified"] = {"date": "2024-01-01", "schema_version": "2.1"}
+    ror_import.bulk_upsert_organizations_from_records([updated])
+
+    assert GeonamesDetails.objects.count() == 0
+    assert Geonames.objects.count() == 0
+
+
+def test_upsert_only_touches_child_rows_of_changed_organizations():
+    """Upserting one changed org doesn't delete/recreate an unrelated unchanged org's rows."""
+    record_a = _record("https://ror.org/isolatea1")
+    record_b = _record("https://ror.org/isolateb1")
+    ror_import.bulk_upsert_organizations_from_records([record_a, record_b])
+
+    org_b_name_ids_before = set(
+        RorOrganization.all_objects.get(id="https://ror.org/isolateb1").names.values_list(
+            "id", flat=True
+        )
+    )
+
+    updated_a = _record(
+        "https://ror.org/isolatea1",
+        names=[{"value": "Changed A", "types": ["label"], "lang": "en"}],
+    )
+    updated_a["admin"]["last_modified"] = {"date": "2024-02-02", "schema_version": "2.1"}
+    ror_import.bulk_upsert_organizations_from_records([updated_a, record_b])
+
+    org_b_name_ids_after = set(
+        RorOrganization.all_objects.get(id="https://ror.org/isolateb1").names.values_list(
+            "id", flat=True
+        )
+    )
+    assert org_b_name_ids_after == org_b_name_ids_before
+
+
+# ---------------------------------------------------------------------------
+# Minimal / defensive records
+# ---------------------------------------------------------------------------
+
+
+def test_upsert_handles_record_with_no_optional_relations():
+    """A record with empty lists for every relation still creates a bare organization."""
+    record = _record(
+        "https://ror.org/bareorg01",
+        names=[],
+        external_ids=[],
+        links=[],
+        locations=[],
+        relationships=[],
+    )
+
+    info = ror_import.bulk_upsert_organizations_from_records([record])
+
+    assert info.upsert_count == 1
+    org = RorOrganization.all_objects.get(id="https://ror.org/bareorg01")
+    assert org.names.count() == 0
+    assert org.external_ids.count() == 0
+    assert org.links.count() == 0
+    assert org.locations.count() == 0
+    assert org.relationships.count() == 0
+
+
+def test_upsert_defaults_status_to_active_when_missing():
+    """A record with no status field defaults to active, matching STATUS_ACTIVE."""
+    record = _record("https://ror.org/nostatus01")
+    del record["status"]
+
+    ror_import.bulk_upsert_organizations_from_records([record])
+
+    org = RorOrganization.all_objects.get(id="https://ror.org/nostatus01")
+    assert org.status == RorOrganization.STATUS_ACTIVE

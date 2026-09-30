@@ -5,13 +5,10 @@ from rest_framework.pagination import PageNumberPagination
 
 from apps.common.permissions import ReadOnlyAccessPolicy
 from apps.common.views import CommonReadOnlyModelViewSet
+from apps.common.serializers.fields import CommaSeparatedListField, ListValidChoicesField
 
 from .models import RorOrganization, RorOrganizationName
-from .serializers import RorOrganizationDetailSerializer, RorOrganizationSerializer
-
-_ALLOWED_STATUSES = [s[0] for s in RorOrganization.STATUS_CHOICES]
-_ALLOWED_NAME_TYPES = [t[0] for t in RorOrganizationName.NAME_TYPE_CHOICES]
-
+from .serializers import RorOrganizationSerializer
 
 class RorPagination(PageNumberPagination):
     """Page-number pagination for ROR with graceful handling of invalid inputs."""
@@ -56,10 +53,6 @@ def _normalize_ror_id(ror_id: str) -> str:
     return f"https://ror.org/{ror_id}"
 
 
-def _parse_csv(value: str) -> list[str]:
-    return [part.strip() for part in value.split(",") if part.strip()]
-
-
 class RorFieldsQueryParamsSerializer(serializers.Serializer):
     fields = serializers.CharField(required=False, allow_blank=True, default="")
 
@@ -68,52 +61,49 @@ class RorFieldsQueryParamsSerializer(serializers.Serializer):
 
 
 class RorOrganizationListQueryParamsSerializer(RorFieldsQueryParamsSerializer):
-    filter_status = serializers.CharField(required=False, allow_blank=True, default="")
-    filter_country_code = serializers.CharField(required=False, allow_blank=True, default="")
+    status = CommaSeparatedListField(   
+    child=ListValidChoicesField(choices=RorOrganization.STATUS_CHOICES), 
+       default=[RorOrganization.STATUS_ACTIVE],
+    )
+    country_code = CommaSeparatedListField(
+       child=serializers.CharField(),
+       default=[],
+    )
+    types = CommaSeparatedListField(
+       child=ListValidChoicesField(choices=RorOrganization.ROR_TYPE_CHOICES),
+       default=[],
+    )
     name = serializers.CharField(required=False, allow_blank=True, default="")
-    name_type = serializers.CharField(required=False, allow_blank=True, default="")
+    name_type = CommaSeparatedListField(
+       child=ListValidChoicesField(choices=RorOrganizationName.NAME_TYPE_CHOICES),
+       default=[],
+    )
 
-    def validate_filter_status(self, value: str) -> list[str]:
-        statuses = _parse_csv(value)
-        if not statuses:
-            return [RorOrganization.STATUS_ACTIVE]
-        invalid = [s for s in statuses if s not in _ALLOWED_STATUSES]
-        if invalid:
-            allowed = ", ".join(sorted(_ALLOWED_STATUSES))
-            raise serializers.ValidationError(f"Allowed values: {allowed}.")
-        return list(dict.fromkeys(statuses))
-
-    def validate_name_type(self, value: str) -> list[str]:
-        name_types = _parse_csv(value)
-        if not name_types:
-            return []
-        invalid = [t for t in name_types if t not in _ALLOWED_NAME_TYPES]
-        if invalid:
-            allowed = ", ".join(sorted(_ALLOWED_NAME_TYPES))
-            raise serializers.ValidationError(f"Allowed values: {allowed}.")
-        return list(dict.fromkeys(name_types))
-
-    def validate_filter_country_code(self, value: str) -> list[str]:
-        return list(dict.fromkeys(c.upper() for c in _parse_csv(value)))
+    def validate_country_code(self, value: list[str]) -> list[str]:
+        return [c.upper() for c in value]
 
 
 class RorOrganizationViewSet(CommonReadOnlyModelViewSet):
     """Read-only endpoint for ROR organizations."""
 
-    queryset = RorOrganization.all_objects.prefetch_related("names").order_by("id")
+    queryset = (
+        RorOrganization.all_objects.select_related(
+            "admin", "admin__created", "admin__last_modified"
+        )
+        .prefetch_related(
+            "names", "external_ids", "links", "locations__geonames_details", "relationships"
+        )
+        .order_by("id")
+    )
     serializer_class = RorOrganizationSerializer
     access_policy = ReadOnlyAccessPolicy
     pagination_class = RorPagination
-    lookup_field = "ror_id"
+    lookup_field = "id"
+    lookup_url_kwarg = "ror_id"
     query_serializers = [
         {"class": RorOrganizationListQueryParamsSerializer, "actions": ["list"]},
         {"class": RorFieldsQueryParamsSerializer, "actions": ["retrieve"]},
     ]
-
-    def get_serializer_class(self):
-        if self.action == "retrieve":
-            return RorOrganizationDetailSerializer
-        return RorOrganizationSerializer
 
     def get_serializer_context(self):
         ctx = super().get_serializer_context()
@@ -127,19 +117,28 @@ class RorOrganizationViewSet(CommonReadOnlyModelViewSet):
             return qs
 
         params = self.query_params
-        qs = qs.filter(status__in=params["filter_status"])
+        qs = qs.filter(status__in=params["status"])
+        needs_distinct = False
 
-        if codes := params["filter_country_code"]:
-            qs = qs.filter(country_code__in=codes)
+        if codes := params["country_code"]:
+            qs = qs.filter(locations__geonames_details__country_code__in=codes)
+            needs_distinct = True
+
+        if types := params["types"]:
+            qs = qs.filter(types__overlap=types)
 
         if name := params["name"]:
-            filter_kwargs: dict = {"names__name__icontains": name}
+            filter_kwargs: dict = {"names__value__icontains": name}
             if name_types := params["name_type"]:
-                filter_kwargs["names__type__in"] = name_types
-            qs = qs.filter(**filter_kwargs).distinct()
+                filter_kwargs["names__types__overlap"] = name_types
+            qs = qs.filter(**filter_kwargs)
+            needs_distinct = True
+
+        if needs_distinct:
+            qs = qs.distinct()
 
         return qs
 
     def get_object(self):
-        self.kwargs[self.lookup_field] = _normalize_ror_id(self.kwargs[self.lookup_field])
+        self.kwargs[self.lookup_url_kwarg] = _normalize_ror_id(self.kwargs[self.lookup_url_kwarg])
         return super().get_object()

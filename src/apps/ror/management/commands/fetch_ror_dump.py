@@ -8,6 +8,7 @@ import ijson
 from cachalot.api import cachalot_disabled
 from django.core.management.base import BaseCommand, CommandParser
 
+from apps.ror.models import RorOrganization
 from apps.ror.ror_import import RorUpsertInfo, bulk_upsert_organizations_from_records
 from apps.ror.zenodo_client import download_latest_ror_dump
 
@@ -41,6 +42,11 @@ class Command(BaseCommand):
             type=int,
             help="Number of records to upsert in a single batch.",
         )
+        parser.add_argument(
+            "--flush",
+            action="store_true",
+            help="flush the Ror related data. Script does not fetch new dump or write anything when flushing."
+        )
 
     def _get_dump_file_path(self, source_url, dest_dir):
         if not source_url:
@@ -56,6 +62,13 @@ class Command(BaseCommand):
         raise ValueError("invalid value for the parameter source_url, expected url")
 
     def handle(self, *args: Any, **options: Any) -> None:  # type: ignore[override]
+        flush = options["flush"]
+        if flush:
+            self.stdout.write("Flushing Ror Organizations")
+            res = RorOrganization.all_objects.all().delete()
+            self.stdout.write(f"Flush summary: {res}")
+            return
+
         dest_dir = Path(options["dest_dir"])
         dest_dir.mkdir(parents=True, exist_ok=True)
         cleanup = options["cleanup"]

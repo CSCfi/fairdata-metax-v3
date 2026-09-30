@@ -1,126 +1,40 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from django.db import transaction
 
-from .models import RorOrganization, RorOrganizationName
+from .models import (
+    Geonames,
+    GeonamesDetails,
+    RorAdmin,
+    RorAdminDate,
+    RorExternalId,
+    RorOrganization,
+    RorOrganizationName,
+    RorOrgLink,
+    RorRelationship,
+)
 
 
-def _extract_location_fields(record: dict[str, Any]) -> tuple[str, str, str]:
+def _to_decimal(value: Any) -> Decimal | None:
+    if value is None:
+        return None
+    return Decimal(str(value))
+
+
+def _is_unchanged(existing_admin: RorAdmin | None, incoming_last_modified: dict) -> bool:
     """
-    Extract country_code, country_subdivision_code and continent_code from
-    the first location entry, if present.
+    ROR bumps admin.last_modified.date whenever any part of a record changes, so it
+    doubles as a cheap change marker - no need to fetch or diff every child relation.
     """
-    locations = record.get("locations") or []
-    if not locations:
-        return "", "", ""
-
-    first = locations[0] or {}
-    # Prefer geonames_details as per ROR schema; fall back to country.
-    geonames = first.get("geonames_details") or {}
-    country = first.get("country") or {}
-
-    country_code = geonames.get("country_code") or country.get("country_code") or ""
-    continent_code = geonames.get("continent_code") or ""
-    subdivision = (
-        geonames.get("administrative_area")
-        or geonames.get("state")
-        or country.get("country_subdivision")
-        or ""
-    )
-    return country_code, subdivision, continent_code
-
-
-def parse_ror_record(record: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """
-    Parse a single ROR-like JSON record into RorOrganization and RorOrganizationName payloads.
-    """
-    ror_id = record["id"]
-    name = record.get("name") or ""
-    status = record.get("status") or RorOrganization.STATUS_ACTIVE
-    types = record.get("types") or []
-    country_code, country_subdivision_code, continent_code = _extract_location_fields(record)
-
-    org_data: dict[str, Any] = {
-        "ror_id": ror_id,
-        "status": status,
-        "primary_name": name,
-        "types": types,
-        "country_code": country_code,
-        "country_subdivision_code": country_subdivision_code,
-        "continent_code": continent_code,
-        "external_ids": record.get("external_ids") or {},
-        "locations": record.get("locations") or [],
-        "links": record.get("links") or [],
-        "redirects": record.get("redirects") or [],
-        "relationships": record.get("relationships") or [],
-        "raw_record": record,
-    }
-
-    names: list[dict[str, Any]] = []
-
-    record_names = record.get("names") or []
-    if record_names:
-        for n in record_names:
-            value = n.get("value") or n.get("name") or ""
-            if not value:
-                continue
-            names.append(
-                {
-                    "name": value,
-                    "type": n.get("type") or RorOrganizationName.NAME_TYPE_LABEL,
-                    "language": n.get("lang") or "",
-                    "is_primary": bool(n.get("primary")),
-                }
-            )
-    elif name:
-        # Fall back to the top-level name if there is no names array.
-        names.append(
-            {
-                "name": name,
-                "type": RorOrganizationName.NAME_TYPE_LABEL,
-                "language": "",
-                "is_primary": True,
-            }
-        )
-
-    return org_data, names
-
-
-_NAME_SORT_KEY = lambda x: (x["name"], x["type"], x["language"], x["is_primary"])
-
-
-def _normalize_names_from_payload(
-    payload_names: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    return sorted(
-        [
-            {
-                "name": n["name"],
-                "type": n["type"],
-                "language": n["language"],
-                "is_primary": bool(n["is_primary"]),
-            }
-            for n in payload_names
-        ],
-        key=_NAME_SORT_KEY,
-    )
-
-
-def _normalize_names_from_model(model_names) -> list[dict[str, Any]]:
-    return sorted(
-        [
-            {
-                "name": n.name,
-                "type": n.type,
-                "language": n.language,
-                "is_primary": bool(n.is_primary),
-            }
-            for n in model_names
-        ],
-        key=_NAME_SORT_KEY,
+    if existing_admin is None:
+        return False
+    lm = existing_admin.last_modified
+    return lm.date == (incoming_last_modified.get("date") or "") and lm.schema_version == str(
+        incoming_last_modified.get("schema_version") or ""
     )
 
 
@@ -133,91 +47,180 @@ class RorUpsertInfo:
 
 @transaction.atomic
 def bulk_upsert_organizations_from_records(
-    records: list[dict[str, Any]], return_orgs=True
+    records: list[dict[str, Any]], return_orgs: bool = True
 ) -> RorUpsertInfo:
     """
-    Create or update a RorOrganization and its names from a single ROR-like record.
+    Create or update RorOrganization rows and all of their related rows
+    (admin, names, external ids, links, locations, relationships) from
+    ROR schema 2.1 records.
 
-    Idempotent by ROR ID: subsequent calls with the same ROR ID will update the
-    existing RorOrganization and replace its names with the new set.
+    Idempotent by ROR ID: subsequent calls with the same ROR ID fully
+    replace that organization's related rows with the new set. Records whose
+    admin.last_modified is unchanged from what's stored are skipped without
+    touching any of their child rows.
 
     Set return_orgs=False to save resources by not returning the organizations.
     """
-
     ids = [record["id"] for record in records]
-    existing_by_ror_id = (
-        RorOrganization.all_objects.filter(ror_id__in=ids)
-        .prefetch_related("names")
-        .in_bulk(field_name="ror_id")
+    existing_by_id = (
+        RorOrganization.all_objects.filter(id__in=ids)
+        .select_related("admin", "admin__created", "admin__last_modified")
+        .in_bulk(field_name="id")
     )
 
-    update_fields = [
-        "status",
-        "primary_name",
-        "types",
-        "country_code",
-        "country_subdivision_code",
-        "continent_code",
-        "external_ids",
-        "locations",
-        "links",
-        "redirects",
-        "relationships",
-        "raw_record",
-    ]
-
     org_count = 0
-    orgs = []
-    orgs_to_upsert = []
-    names = []
+    unchanged_orgs = []
+    changed_orgs = []
+    changed_existing_ids = []
+    admin_dates_to_create: list[RorAdminDate] = []
+    admins_to_create: list[RorAdmin] = []
+    pending_new_admins: list[tuple[RorOrganization, RorAdmin]] = []
+    admin_dates_to_update: list[RorAdminDate] = []
+    names: list[RorOrganizationName] = []
+    external_ids: list[RorExternalId] = []
+    links: list[RorOrgLink] = []
+    relationships: list[RorRelationship] = []
+    geonames_details_to_create: list[GeonamesDetails] = []
+    pending_locations: list[tuple[RorOrganization, int, GeonamesDetails]] = []
+
     for record in records:
-        org_data, names_data = parse_ror_record(record)
-        org: RorOrganization | None = existing_by_ror_id.pop(org_data["ror_id"], None)
-        if org is None:
-            org = RorOrganization(ror_id=org_data["ror_id"])
+        org_id = record["id"]
         org_count += 1
-        if return_orgs:
-            orgs.append(org)
+        existing = existing_by_id.get(org_id)
+        admin_data = record.get("admin") or {}
 
-        changed = org._state.adding  # new orgs are always changed
-        for field in update_fields:
-            old_value = getattr(org, field)
-            new_value = org_data.get(field)
-            if new_value != old_value:
-                changed = True
-                setattr(org, field, org_data.get(field))
+        if existing is not None and _is_unchanged(
+            existing.admin, admin_data.get("last_modified") or {}
+        ):
+            unchanged_orgs.append(existing)
+            continue
 
-        # Check if names have changed
-        if not changed:
-            existing_names = _normalize_names_from_model(org.names.all())
-            incoming_names = _normalize_names_from_payload(names_data)
+        org = RorOrganization(
+            id=org_id,
+            status=record.get("status") or RorOrganization.STATUS_ACTIVE,
+            domains=sorted(record.get("domains") or []),
+            established=record.get("established"),
+            types=sorted(record.get("types") or []),
+        )
 
-            if incoming_names == existing_names:
-                continue
+        created_data = admin_data.get("created") or {}
+        modified_data = admin_data.get("last_modified") or {}
 
-        # Organization is new or changed, needs upsert
-        orgs_to_upsert.append(org)
-        names.extend(
-            [
+        if existing is not None and existing.admin is not None:
+            admin = existing.admin
+            admin.created.date = created_data.get("date", "")
+            admin.created.schema_version = str(created_data.get("schema_version") or "")
+            admin.last_modified.date = modified_data.get("date", "")
+            admin.last_modified.schema_version = str(modified_data.get("schema_version") or "")
+            admin_dates_to_update.extend([admin.created, admin.last_modified])
+            org.admin = admin
+        else:
+            created_date = RorAdminDate(
+                date=created_data.get("date", ""),
+                schema_version=str(created_data.get("schema_version") or ""),
+            )
+            modified_date = RorAdminDate(
+                date=modified_data.get("date", ""),
+                schema_version=str(modified_data.get("schema_version") or ""),
+            )
+            admin_dates_to_create.extend([created_date, modified_date])
+            admin = RorAdmin(created=created_date, last_modified=modified_date)
+            admins_to_create.append(admin)
+            pending_new_admins.append((org, admin))
+
+        changed_orgs.append(org)
+        if existing is not None:
+            changed_existing_ids.append(org_id)
+
+        for n in record.get("names") or []:
+            names.append(
                 RorOrganizationName(
                     organization=org,
-                    name=n["name"],
-                    type=n["type"],
-                    language=n["language"],
-                    is_primary=n["is_primary"],
+                    value=n.get("value", ""),
+                    types=sorted(n.get("types") or []),
+                    lang=n.get("lang") or "",
                 )
-                for n in names_data
+            )
+        for e in record.get("external_ids") or []:
+            external_ids.append(
+                RorExternalId(
+                    organization=org,
+                    all=sorted(e.get("all") or []),
+                    preferred=e.get("preferred"),
+                    type=e.get("type") or "",
+                )
+            )
+        for link in record.get("links") or []:
+            links.append(
+                RorOrgLink(organization=org, type=link.get("type") or "", value=link.get("value") or "")
+            )
+        for r in record.get("relationships") or []:
+            relationships.append(
+                RorRelationship(
+                    organization=org,
+                    ror_id=r.get("id", ""),
+                    type=r.get("type") or "",
+                    label=r.get("label") or "",
+                )
+            )
+        for loc in record.get("locations") or []:
+            details = loc.get("geonames_details") or {}
+            geonames_details = GeonamesDetails(
+                continent_code=(details.get("continent_code") or "").lower(),
+                continent_name=details.get("continent_name") or "",
+                country_code=details.get("country_code") or "",
+                country_name=details.get("country_name") or "",
+                country_subdivision_code=details.get("country_subdivision_code") or "",
+                country_subdivision_name=details.get("country_subdivision_name") or "",
+                lat=_to_decimal(details.get("lat")),
+                lng=_to_decimal(details.get("lng")),
+                name=details.get("name") or "",
+            )
+            geonames_details_to_create.append(geonames_details)
+            pending_locations.append((org, loc.get("geonames_id"), geonames_details))
+
+    upsert_count = len(changed_orgs)
+
+    if admin_dates_to_create:
+        RorAdminDate.objects.bulk_create(admin_dates_to_create)
+    if admins_to_create:
+        RorAdmin.objects.bulk_create(admins_to_create)
+        for org, admin in pending_new_admins:
+            org.admin = admin
+    if admin_dates_to_update:
+        RorAdminDate.objects.bulk_update(admin_dates_to_update, ["date", "schema_version"])
+
+    RorOrganization.all_objects.bulk_create(
+        changed_orgs,
+        update_conflicts=True,
+        unique_fields=["id"],
+        update_fields=["admin", "domains", "established", "status", "types"],
+    )
+
+    if changed_existing_ids:
+        RorOrganizationName.objects.filter(organization_id__in=changed_existing_ids).delete()
+        RorExternalId.objects.filter(organization_id__in=changed_existing_ids).delete()
+        RorOrgLink.objects.filter(organization_id__in=changed_existing_ids).delete()
+        RorRelationship.objects.filter(organization_id__in=changed_existing_ids).delete()
+        # Deleting GeonamesDetails cascades onto the Geonames rows pointing at it.
+        GeonamesDetails.objects.filter(geonames__organization_id__in=changed_existing_ids).delete()
+
+    if names:
+        RorOrganizationName.objects.bulk_create(names)
+    if external_ids:
+        RorExternalId.objects.bulk_create(external_ids)
+    if links:
+        RorOrgLink.objects.bulk_create(links)
+    if relationships:
+        RorRelationship.objects.bulk_create(relationships)
+    if geonames_details_to_create:
+        GeonamesDetails.objects.bulk_create(geonames_details_to_create)
+        Geonames.objects.bulk_create(
+            [
+                Geonames(organization=org, geonames_id=geonames_id, geonames_details=details)
+                for org, geonames_id, details in pending_locations
             ]
         )
 
-    upsert_count = len(orgs_to_upsert)
-    RorOrganization.all_objects.bulk_create(
-        orgs_to_upsert, update_conflicts=True, unique_fields=["id"], update_fields=update_fields
-    )
-
-    # Replace RorOrganizationNames for changed orgs
-    changed_ids = [org.id for org in orgs_to_upsert]
-    RorOrganizationName.objects.filter(organization_id__in=changed_ids).delete()
-    RorOrganizationName.objects.bulk_create(names)
-
+    orgs = (unchanged_orgs + changed_orgs) if return_orgs else []
     return RorUpsertInfo(orgs=orgs, org_count=org_count, upsert_count=upsert_count)
