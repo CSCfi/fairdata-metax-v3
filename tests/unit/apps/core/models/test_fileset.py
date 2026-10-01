@@ -5,7 +5,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.core import factories
 from apps.core.models import FileSet, FileSetDirectoryMetadata, FileSetFileMetadata, UseCategory
-from apps.files.factories import FileFactory
+from apps.files.factories import FileFactory, FileStorageFactory
 from apps.files.models import FileCharacteristics, FileStorage
 
 pytestmark = [pytest.mark.django_db, pytest.mark.dataset]
@@ -188,3 +188,35 @@ def test_fileset_preservation_copy_conflict(dataset_with_files):
     with pytest.raises(ValidationError) as ec:
         orig.create_preservation_copy(dataset)
     assert "already exists in PAS storage" in str(ec.value.detail["detail"])
+
+
+@pytest.mark.parametrize(
+    "has_pas_compatible,has_non_pas_compatible,ok",
+    [
+        (False, False, True),
+        (True, False, False),
+        (False, True, False),
+        (True, True, True),
+    ],
+)
+def test_fileset_validate_pas_compatible_files(has_pas_compatible, has_non_pas_compatible, ok):
+    storage = FileStorageFactory()
+    fs: FileSet = factories.FileSetFactory(storage=storage)
+    other_fs: FileSet = factories.FileSetFactory(storage=storage)
+    file = FileFactory(storage=storage, pathname="/more.pdf")
+    file2 = FileFactory(storage=storage, pathname="/more_2.pdf")
+    file.pas_compatible_file = file2
+    file.save()
+
+    other_fs.files.add(file, file2) # Other fileset should not affect validation
+
+    if has_pas_compatible:
+        fs.files.add(file)
+    if has_non_pas_compatible:
+        fs.files.add(file2)
+
+    if ok:
+        fs.validate_pas_compatible_files()
+    else:
+        with pytest.raises(ValidationError):
+            fs.validate_pas_compatible_files()

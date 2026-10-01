@@ -5,7 +5,7 @@ from typing import Iterable, Optional
 
 from django.db import connection, models
 from django.db.models import Count, Sum, prefetch_related_objects
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, Concat
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework.serializers import ValidationError
@@ -224,6 +224,8 @@ class FileSet(AbstractBaseModel):
         file = (
             self.files.filter(pas_compatible_file__isnull=False)
             .exclude(pas_compatible_file__file_sets=self)
+            .only("id", "storage_identifier", "directory_path", "filename")
+            .order_by("id")
             .first()
         )
         if file:
@@ -239,6 +241,8 @@ class FileSet(AbstractBaseModel):
         file = (
             self.files.filter(non_pas_compatible_file__isnull=False)
             .exclude(non_pas_compatible_file__file_sets=self)
+            .only("id", "storage_identifier", "directory_path", "filename")
+            .order_by("id")
             .first()
         )
         if file:
