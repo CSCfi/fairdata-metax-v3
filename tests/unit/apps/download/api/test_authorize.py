@@ -1,9 +1,13 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 import pytest
 from django.test.client import Client
 from django.utils import timezone
 
+from apps.core import factories
 from apps.download.models import Share
 from apps.files.factories import FileFactory
 from apps.refdata.models import AccessType
@@ -11,26 +15,45 @@ from apps.refdata.models import AccessType
 pytestmark = [pytest.mark.django_db]
 
 
+@dataclass
+class MockShares:
+    mock: Any
+    share_dataset: Callable[[str | dict], None]
+    reset_shares: Callable[[], None]
+
+
 @pytest.fixture
-def mock_authorization(requests_mock):
+def mock_shares(requests_mock) -> MockShares:
+    mock_shares: dict[str, dict] = {}
+    counter = 0
 
-    def _mock_authorization(dataset_id: str | UUID, **extra):
-        counter = 0
+    def callback(request, context):
+        nonlocal counter
 
-        def callback(request, context):
-            nonlocal counter
+        data = request.json()
+        access_id = data.get("access_id")
+        dataset_id = data.get("dataset_id")
+        token = data.get("access_token")
 
-            data = request.json()
-            access_id = data.get("access_id")
-            token = data.get("access_token")
-            if not (access_id and token):
-                counter += 1
-                access_id = f"access_id-{counter}"
-                token = f"sh4r3t0k3n-{counter}"
+        if dataset_id not in mock_shares:
+            context.status_code = 404
+            return f"Share not found for dataset {dataset_id}"
 
-            expires = timezone.now() + timezone.timedelta(days=7)
+        share: dict | None = None
+        if access_id and token:
+            # Throws error access id or token is wrong. The actual
+            # service will just create a new temporary share in that case.
+            share = mock_shares[dataset_id][f"{access_id}:{token}"]
 
-            return {
+        if not (access_id and token):
+            counter += 1
+            access_id = f"access_id-{counter}"
+            token = f"sh4r3t0k3n-{counter}"
+
+        expires = timezone.now() + timezone.timedelta(days=7)
+
+        if not share:
+            share = {
                 "dataset_id": f"{dataset_id}",
                 "scope": None,
                 "access_id": access_id,
@@ -56,18 +79,32 @@ def mock_authorization(requests_mock):
                 "linux_mount_en": "linux_mount_en info",
                 "linux_mount_fi": "linux_mount_fi info",
                 "linux_mount_sv": "linux_mount_sv info",
-                **extra,
             }
+            mock_shares[dataset_id][f"{access_id}:{token}"] = share
 
-        return requests_mock.post("https://download-test/api/authorize", json=callback)
+        return share
 
-    return _mock_authorization
+    def create_share(dataset_id: str | UUID, **extra):
+        """Create mock share for dataset."""
+        mock_shares[str(dataset_id)] = {}
+
+    def reset_shares():
+        """Clear shares and counter."""
+        nonlocal counter
+        counter = 0
+        mock_shares.clear()
+
+    return MockShares(
+        mock=requests_mock.post("https://download-test/api/authorize", json=callback),
+        share_dataset=create_share,
+        reset_shares=reset_shares,
+    )
 
 
-def test_authorize(client, mock_authorization, dataset_with_files):
+def test_authorize(client, mock_shares, dataset_with_files):
     dataset_with_files.publish()
 
-    mock_authorization(dataset_with_files.id)
+    mock_shares.share_dataset(dataset_with_files.id)
     payload = {
         "dataset_id": dataset_with_files.id,
     }
@@ -83,6 +120,61 @@ def test_authorize(client, mock_authorization, dataset_with_files):
     assert Share.objects.first().user is None
 
 
+def test_authorize_multiple_datasets(
+    client, mock_shares, dataset_with_files, file_tree, data_catalog
+):
+    dataset_with_files.publish()
+
+    # Create another dataset with fiels
+    other_dataset = factories.PublishedDatasetFactory(
+        data_catalog=data_catalog,
+        persistent_identifier="somepid2",
+        access_rights__access_type=AccessType.objects.get(
+            url="http://uri.suomi.fi/codelist/fairdata/access_type/code/open"
+        ),
+        access_rights__restriction_grounds=[],
+    )
+    storage = next(iter(file_tree["files"].values())).storage
+    file_set = factories.FileSetFactory(dataset=other_dataset, storage=storage)
+    file_set.files.set(
+        [
+            file_tree["files"]["/dir1/file.csv"],
+            file_tree["files"]["/dir2/a.txt"],
+        ]
+    )
+
+    mock_shares.share_dataset(other_dataset.id)
+    mock_shares.share_dataset(dataset_with_files.id)
+
+    # Authorize share for first dataset
+    payload = {
+        "dataset_id": dataset_with_files.id,
+    }
+    resp = client.post("/v3/download/authorize", payload, content_type="application/json")
+    assert resp.status_code == 200, resp.text
+
+    data = resp.json()
+    assert data["dataset_id"] == f"{dataset_with_files.id}"
+
+    assert Share.objects.count() == 1
+    assert Share.objects.first().dataset == dataset_with_files
+
+    # Authorize share for second dataset
+    payload = {
+        "dataset_id": other_dataset.id,
+    }
+    resp = client.post("/v3/download/authorize", payload, content_type="application/json")
+    assert resp.status_code == 200, resp.text
+
+    data = resp.json()
+    assert data["dataset_id"] == f"{other_dataset.id}"
+
+    shares = list(Share.objects.order_by("expires"))
+    assert len(shares) == 2
+    assert shares[0].dataset == dataset_with_files
+    assert shares[1].dataset == other_dataset
+
+
 def test_authorize_disabled(client, settings):
     settings.DOWNLOAD_ENABLED = False
     resp = client.post("/v3/download/authorize", {}, content_type="application/json")
@@ -90,7 +182,7 @@ def test_authorize_disabled(client, settings):
 
 
 def test_authorize_logged_in(
-    client, user_client, mock_authorization, dataset_with_files_metadata_requires_login
+    client, user_client, mock_shares, dataset_with_files_metadata_requires_login
 ):
     dataset = dataset_with_files_metadata_requires_login
     dataset.access_rights.access_type = AccessType.objects.get(
@@ -99,7 +191,7 @@ def test_authorize_logged_in(
     dataset.access_rights.save()
     dataset.publish()
 
-    mock_authorization(dataset.id)
+    mock_shares.share_dataset(dataset.id)
     payload = {
         "dataset_id": dataset.id,
     }
@@ -132,7 +224,7 @@ def test_authorize_logged_in(
         ["dir2/////a.txt", False],  # Wrong scope format
     ],
 )
-def test_authorize_scope(scope, ok, client, mock_authorization, dataset_with_files, file_tree):
+def test_authorize_scope(scope, ok, client, mock_shares, dataset_with_files, file_tree):
     file = FileFactory(
         pathname="/deeply/nested/file/path/filee.csv",
         storage=file_tree["storage"],
@@ -140,7 +232,7 @@ def test_authorize_scope(scope, ok, client, mock_authorization, dataset_with_fil
     dataset_with_files.file_set.files.add(file)
     dataset_with_files.publish()
 
-    mock_authorization(dataset_with_files.id)
+    mock_shares.share_dataset(dataset_with_files.id)
     payload = {"dataset_id": dataset_with_files.id, "scope": scope}
 
     resp = client.post("/v3/download/authorize", payload, content_type="application/json")
@@ -153,9 +245,9 @@ def test_authorize_scope(scope, ok, client, mock_authorization, dataset_with_fil
         assert Share.objects.count() == 0
 
 
-def test_authorize_auth_to_anon_to_auth(user, mock_authorization, dataset_with_files):
+def test_authorize_auth_to_anon_to_auth(user, mock_shares, dataset_with_files):
     dataset_with_files.publish()
-    mock_authorization(dataset_with_files.id)
+    mock_shares.share_dataset(dataset_with_files.id)
 
     payload = {
         "dataset_id": dataset_with_files.id,
@@ -183,7 +275,7 @@ def test_authorize_auth_to_anon_to_auth(user, mock_authorization, dataset_with_f
     assert resp.json()["access_token"] == "sh4r3t0k3n-1"
 
 
-def test_authorize_auth_flows(user, mock_authorization, dataset_with_files, subtests, settings):
+def test_authorize_auth_flows(user, mock_shares, dataset_with_files, subtests, settings):
     settings.SESSION_COOKIE_NAME = "django_session"
 
     dataset_with_files.publish()
@@ -209,7 +301,8 @@ def test_authorize_auth_flows(user, mock_authorization, dataset_with_files, subt
         req1_authd, req2_authd, clear_session, expect_reuse = case
         with subtests.test(f"{req1_authd=}, {req2_authd=}, {clear_session=}, {expect_reuse=}"):
             Share.objects.all().delete()
-            mock_authorization(dataset_with_files.id)
+            mock_shares.reset_shares()
+            mock_shares.share_dataset(dataset_with_files.id)
 
             client = Client()
             if req1_authd:
@@ -237,10 +330,11 @@ def test_authorize_auth_flows(user, mock_authorization, dataset_with_files, subt
                 assert resp.json()["access_token"] == "sh4r3t0k3n-2"
 
 
-def test_authorize_revoked(client, mock_authorization, dataset_with_files):
+def test_authorize_revoked(client, mock_shares, dataset_with_files):
     """Test that existing share is not used if it is marked as revoked."""
     dataset_with_files.publish()
-    mock = mock_authorization(dataset_with_files.id)
+    mock_shares.share_dataset(dataset_with_files.id)
+    mock = mock_shares.mock
 
     payload = {
         "dataset_id": dataset_with_files.id,

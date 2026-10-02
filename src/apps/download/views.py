@@ -159,7 +159,11 @@ class DownloadAuthorizeView(DatasetDownloadAPIView):
         if user:
             share_filter |= Q(user=user)
         if share_filter:
-            share = Share.objects.order_by("-expires").filter(share_filter, revoked=None).first()
+            share = (
+                Share.objects.order_by("-expires")
+                .filter(share_filter, dataset=dataset, revoked=None)
+                .first()
+            )
             if share:
                 # Reuse existing temporary share. If share details are wrong,
                 # the Download Service generates a new share.
