@@ -744,12 +744,11 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             return revisions.as_instances()
 
     def create_copy(self, **kwargs) -> Self:
-        """Creates a copy of the given dataset and its related objects.
+        """Creates a copy of the dataset and its related objects.
 
         This method is used when a dataset is being published as a new version.
 
         Args:
-            original (Dataset): The original dataset to be copied
             **kwargs: New values to assign to the copy
 
         Returns:
@@ -777,6 +776,13 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             "dataset_versions_order": None,  # Order will be determined when saving
             "ready_for_pas": None,
         }
+
+        # Clear generate_pid_on_publish if it is no longer valid for the catalog
+        try:
+            self._validate_generate_pid_on_publish()
+        except ValidationError:
+            new_values["generate_pid_on_publish"] = None
+
         new_values.update(kwargs)
 
         # Defer assigning ready_for_pas until all dataset fields have been assigned.
@@ -1470,7 +1476,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             )
             raise TopLevelValidationError({"fileset": {"storage_service": err_msg}})
 
-    def _validate_pid_type(self):
+    def _validate_generate_pid_on_publish(self):
         """Check that requested PID generation is allowed by the catalog."""
         pid_type = self.generate_pid_on_publish
         data_catalog: DataCatalog = self.data_catalog
@@ -1501,7 +1507,8 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
             raise ValidationError({"persistent_identifier": msg})
 
     def validate_pid_fields(self):
-        self._validate_pid_type()
+        if not self.persistent_identifier:
+            self._validate_generate_pid_on_publish()
         self._validate_pid()
 
     def validate_catalog(self):

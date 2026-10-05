@@ -425,3 +425,25 @@ def test_dataset_versions_latest_versions_by_state(
     )
     assert res.data["count"] == 1
     assert res.data["results"][0]["title"]["en"] == "Version 1 draft"
+
+
+def test_dataset_versions_with_disallowed_pid_on_publish(
+    admin_client, user_client, dataset_a_json, data_catalog, reference_data
+):
+    dataset_a_json["generate_pid_on_publish"] = "DOI"
+    res = admin_client.post("/v3/datasets", dataset_a_json, content_type="application/json")
+    assert res.status_code == 201
+    dataset = Dataset.objects.get(id=res.data["id"])
+
+    dataset.data_catalog.allowed_pid_types = ["URN"]
+    dataset.data_catalog.save()
+
+    res = admin_client.patch(f"/v3/datasets/{dataset.id}", {}, content_type="application/json")
+    assert res.status_code == 200, res.data
+
+    res = admin_client.post(
+        f"/v3/datasets/{res.data['id']}/new-version", content_type="application/json"
+    )
+    assert res.status_code == 201, res.data
+    new_version = Dataset.objects.get(id=res.data["id"])
+    assert new_version.generate_pid_on_publish is None
