@@ -23,6 +23,7 @@ class Command(BaseCommand):
         "change_adminorganization",
         "change_datacatalog",
         "change_dataset",
+        "change_file",
         "change_v2syncstatus",
     ]
 

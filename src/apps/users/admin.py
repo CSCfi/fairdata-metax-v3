@@ -80,7 +80,7 @@ class AdminOrganizationAdmin(admin.ModelAdmin):
     list_display = ["id", "pref_label", "allow_manual_rems_approval"]
 
     def get_readonly_fields(self, request, obj: AdminOrganization):
-        fields = super().get_readonly_fields(request, obj)
+        fields = [*super().get_readonly_fields(request, obj)]
         if obj.count_manual_rems_approval_datasets() > 0 and obj.allow_manual_rems_approval:
             fields.append("allow_manual_rems_approval")
 
