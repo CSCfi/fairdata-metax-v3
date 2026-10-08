@@ -154,7 +154,7 @@ class IdentifierType(AbstractConcept):
 
 
 class License(AbstractConcept):
-    pass
+    license_identifier = models.CharField(max_length=64, default="", blank=True)
 
 
 class LifecycleEvent(AbstractConcept):

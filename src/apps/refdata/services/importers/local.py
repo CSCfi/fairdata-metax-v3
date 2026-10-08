@@ -34,5 +34,13 @@ class LocalJSONLicenseImporter(LocalJSONImporter):
     """Importer for license data from local json."""
 
     def data_item_from_json(self, json_item):
-        item = super().data_item_from_json(json_item)
-        return item
+        # item = super().data_item_from_json(json_item)
+        return {
+            "url": json_item["uri"],
+            "in_scheme": json_item.get("scheme", ""),
+            "pref_label": json_item.get("label", ""),
+            "broader": [],
+            "same_as": json_item.get("same_as", []),
+            "deprecated": None,
+            "license_identifier": json_item.get("id", ""),
+        }

@@ -9,6 +9,7 @@ from apps.files.views import DirectoryViewSet, FileCharacteristicsViewSet, FileV
 from apps.refdata.models import reference_data_models
 from apps.refdata.views import get_viewset_for_model
 from apps.rems.views import REMSApplicationsViewSet
+from apps.retriever.views import DataciteConversionViewSet
 from apps.users.views import UserViewSet
 
 from .router import CommonRouter
@@ -110,6 +111,11 @@ urlpatterns += [
             {"get": "retrieve", "patch": "partial_update", "put": "update", "delete": "destroy"}
         ),
         name="file-characteristics-detail",
+    ),
+    re_path(
+        r"^datasets/convert_from_datacite$",
+        DataciteConversionViewSet.as_view({"post": "convert_from_datacite"}),
+        name="datasets-convert-from-datacite",
     ),
     path("", include(router.urls)),
     path("", include(dataset_router.urls)),
