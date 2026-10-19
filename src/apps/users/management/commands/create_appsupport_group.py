@@ -16,6 +16,7 @@ class Command(BaseCommand):
         "view_authtoken",
         "view_tokenproxy",
         "view_token",
+        "view_logentry",
     ]
 
     # The appsupport group can edit only models listed here.

@@ -1,13 +1,16 @@
+import json
 import logging
 
 from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
+from django.contrib.admin.models import LogEntry
 from django.contrib.admin.widgets import AutocompleteSelect
 from django.db import models, transaction
 from django.db.models.functions import Cast, Substr
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
+from django.utils.html import format_html
 from django_json_widget.widgets import JSONEditorWidget
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -418,7 +421,6 @@ class DatasetAdmin(AbstractBaseModelAdmin, SimpleHistoryAdmin):
         total = len(queryset)
         return changed, total
 
-
     def save_model(self, request, obj: Dataset, form, change):
         created = obj._state.adding
         super().save_model(request, obj, form, change)
@@ -613,3 +615,47 @@ class V2SyncStatusAdmin(CommonAdmin):
 @admin.register(GeoLocation)
 class GeoLocationAdmin(CommonAdmin):
     pass
+
+
+@admin.register(LogEntry)
+class LogEntryAdmin(admin.ModelAdmin):
+    fields = [
+        "action_time",
+        "user",
+        "object_model",
+        "object_id",
+        "action_flag",
+        "format_change_message",
+    ]
+    list_display = ["action_time", "user", "object_model", "object_id", "message"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("user")
+
+    def object_model(self, obj):
+        """Return Entry object in format 'app.Model: <id>'."""
+        try:
+            ct = obj.content_type
+            return f"{ct.app_label}.{ct.model_class().__name__}"
+        except Exception:  # Handle deleted models
+            return str(ct)
+
+    def message(self, obj):
+        return obj.get_change_message()
+
+    @admin.display(description="Change message")
+    def format_change_message(self, obj):
+        try:
+            msgs = json.loads(obj.change_message)
+            return format_html("<pre>{msg}</pre>", msg=json.dumps(msgs, indent=2))
+        except json.JSONDecodeError:
+            return obj.change_message
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
