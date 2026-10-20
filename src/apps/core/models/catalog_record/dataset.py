@@ -627,7 +627,7 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         return self.get_revision(publication_number=1)
 
     @property
-    def has_files(self):
+    def has_files(self) -> bool:
         return hasattr(self, "file_set") and self.file_set.files(manager="all_objects").exists()
 
     @property
@@ -1084,10 +1084,19 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         """Update fields related to cumulative state."""
         self._validate_cumulative_state()
         if self.state == self.StateChoices.PUBLISHED:
+            now = timezone.now()
             if self.cumulative_state == self.CumulativeState.ACTIVE:
-                self.cumulation_started = self.cumulation_started or timezone.now()
+                self.cumulation_started = self.cumulation_started or now
+
+                # Update cumulative addition timestamp when dataset is published or files are added
+                fileset: FileSet | None = getattr(self, "file_set", None)
+                files_added = fileset and fileset.added_files_count or 0
+                if (files_added > 0) or (self.last_cumulative_addition is None and self.has_files):
+                    self.last_cumulative_addition = max(
+                        self.cumulation_started, fileset.files_modified
+                    )
             elif self.cumulative_state == self.CumulativeState.CLOSED:
-                self.cumulation_ended = self.cumulation_ended or timezone.now()
+                self.cumulation_ended = self.cumulation_ended or now
 
     def _deny_if_versioning_not_allowed(self):
         """Checks whether new versions of this dataset can be created.

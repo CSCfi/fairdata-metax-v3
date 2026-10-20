@@ -4,6 +4,7 @@ from typing import Dict
 
 import pytest
 from django.contrib.auth.models import Group
+from apps.core.models.catalog_record.dataset import Dataset
 from tests.utils import assert_nested_subdict, matchers
 
 from apps.core import factories
@@ -1071,3 +1072,68 @@ def test_dataset_files_cached_totals(admin_client, deep_file_tree, data_urls):
     assert fileset.cached_total_files_count == 7777
     assert fileset.total_files_count == 2
     assert fileset.cached_total_files_count == 2
+
+
+def test_dataset_last_cumulative_addition(admin_client, deep_file_tree, data_urls):
+    dataset = factories.PublishedDatasetFactory(
+        state="draft", cumulative_state=Dataset.CumulativeState.ACTIVE
+    )
+    urls = data_urls(dataset)
+
+    actions = {
+        **deep_file_tree["params"],
+        "file_actions": [
+            {"pathname": "/dir2/subdir2/file1.txt"},
+        ],
+    }
+
+    # Draft should not have last_cumulative_addition
+    res = admin_client.patch(
+        urls["dataset"], {"fileset": actions}, content_type="application/json"
+    )
+    assert res.status_code == 200
+    assert res.data.get("last_cumulative_addition") is None
+
+    # Publishing cumulative dataset with files should give it a last_cumulative_addition value
+    res = admin_client.post(f"/v3/datasets/{dataset.id}/publish", content_type="application/json")
+    assert res.status_code == 200
+    assert res.data.get("last_cumulative_addition")
+
+    # Use timestamp from db for comparison since the 1-second precision
+    # from the API might not be enough to differentiate additions in tests
+    dataset.refresh_from_db()
+    first_addition = dataset.last_cumulative_addition
+
+    # Adding files should update the timestamp
+    assert res.data.get("last_cumulative_addition")
+    actions["file_actions"] = [{"pathname": "/dir2/subdir2/file2.txt"}]
+    res = admin_client.patch(
+        urls["dataset"], {"fileset": actions}, content_type="application/json"
+    )
+    assert res.status_code == 200, res.data
+    assert res.data.get("last_cumulative_addition")
+
+    dataset.refresh_from_db()
+    second_addition = dataset.last_cumulative_addition
+    assert second_addition > first_addition
+
+    # Adding already existing file should not affect cumulative addition timestamp
+    actions["file_actions"] = []
+    res = admin_client.patch(
+        urls["dataset"], {"fileset": actions}, content_type="application/json"
+    )
+    assert res.status_code == 200, res.data
+    assert res.data.get("last_cumulative_addition")
+
+    dataset.refresh_from_db()
+    noop_action = dataset.last_cumulative_addition
+    assert noop_action == second_addition
+
+
+def test_dataset_last_cumulative_addition_no_files(admin_client, deep_file_tree, data_urls):
+    """Publishing cumulative dataset without files should not set last_cumulative_addition."""
+    dataset = factories.PublishedDatasetFactory(cumulative_state=Dataset.CumulativeState.ACTIVE)
+    urls = data_urls(dataset)
+    res = admin_client.get(urls["dataset"], content_type="application/json")
+    assert res.status_code == 200
+    assert res.data.get("last_cumulative_addition") is None

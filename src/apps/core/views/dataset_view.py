@@ -1,14 +1,5 @@
-# This file is part of the Metax API service
-#
-# Copyright 2017-2023 Ministry of Education and Culture, Finland
-#
-# :author: CSC - IT Center for Science Ltd., Espoo Finland <servicedesk@csc.fi>
-# :license: MIT
-
-from dataclasses import dataclass
 import logging
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, List
 
 from django.conf import settings
 from django.core.cache import caches
@@ -28,17 +19,13 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.reverse import reverse
 
 from apps.common.helpers import ensure_dict, omit_empty
-from apps.common.profiling import count_queries
 from apps.common.serializers.serializers import (
-    CommonModelSerializer,
     FlushQueryParamsSerializer,
     IncludeRemovedQueryParamsSerializer,
 )
 from apps.common.views import CommonModelViewSet
 from apps.core.cache import DatasetSerializerCache
 from apps.core.models.catalog_record import Dataset, FileSet
-from apps.core.models.catalog_record.related import EntityRelation
-from apps.core.models.concepts import RelationType
 from apps.core.models.data_catalog import DataCatalog
 from apps.core.models.legacy_converter import LegacyDatasetConverter
 from apps.core.permissions import DataCatalogAccessPolicy, DatasetAccessPolicy
@@ -52,20 +39,23 @@ from apps.core.serializers.contact_serializer import (
 from apps.core.serializers.dataset_allowed_actions import (
     DatasetAllowedActionsQueryParamsSerializer,
 )
-from apps.core.serializers.dataset_metrics_serializer import DatasetMetricsQueryParamsSerializer
+from apps.core.serializers.dataset_metrics_serializer import (
+    DatasetMetricsQueryParamsSerializer,
+)
 from apps.core.serializers.dataset_serializer import (
     DatasetAggregationQueryParamsSerializer,
     DatasetFieldsQueryParamsSerializer,
     ExpandCatalogQueryParamsSerializer,
+    ExpandUserQueryParamsSerializer,
     ExtraVersionFieldsQueryParamsSerializer,
     FacetLanguageQueryParamsSerializer,
-    ExpandUserQueryParamsSerializer,
     IncludeDatasetUserRolesQueryParamsSerializer,
     LatestVersionQueryParamsSerializer,
 )
-from apps.core.serializers.legacy_serializer import LegacyDatasetConversionValidationSerializer
+from apps.core.serializers.legacy_serializer import (
+    LegacyDatasetConversionValidationSerializer,
+)
 from apps.core.serializers.preservation_serializers import (
-    ReadyForPASModelSerializer,
     SetReadyForPASBodySerializer,
 )
 from apps.core.services import MetaxV2Client, PIDMSClient
@@ -294,7 +284,7 @@ class DatasetViewSet(CommonModelViewSet):
 
         page = self.paginate_queryset(queryset)
 
-        datasets: List[Dataset]
+        datasets: list[Dataset]
         if page is None:
             datasets = queryset.all()
         else:
