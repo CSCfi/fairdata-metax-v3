@@ -3,10 +3,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 from django.core.management import call_command
-from io import StringIO
+
 from apps.core import factories
 from apps.files import factories as file_factories
-from apps.core.models import Dataset
 
 
 @pytest.mark.django_db
@@ -20,7 +19,7 @@ def test_no_admin_org_mismatch(mock_ldap_class, dataset, caplog, test_user):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = (
+    mock_ldap.get_project_quota_granter.return_value = (
         "test-org"  # Same as metadata_owner.organization
     )
     # Capture log output
@@ -31,8 +30,8 @@ def test_no_admin_org_mismatch(mock_ldap_class, dataset, caplog, test_user):
     assert len(caplog.records) == 1
     assert "Datasets with admin org mismatch checked" in caplog.records[0].message
 
-    # Verify check_admin_org_mismatch was called with correct project
-    mock_ldap.check_admin_org_mismatch.assert_called_once_with("2001479")
+    # Verify get_project_quota_granter was called with correct project
+    mock_ldap.get_project_quota_granter.assert_called_once_with("2001479")
 
 
 @pytest.mark.django_db
@@ -46,7 +45,7 @@ def test_admin_org_mismatch_found(mock_ldap_class, dataset, caplog, test_user):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "different-admin-org"
+    mock_ldap.get_project_quota_granter.return_value = "different-admin-org"
 
     # Capture log output
     with caplog.at_level(logging.INFO):
@@ -61,7 +60,7 @@ def test_admin_org_mismatch_found(mock_ldap_class, dataset, caplog, test_user):
 @pytest.mark.django_db
 @patch("apps.core.management.commands.check_admin_orgs.LdapIdm")
 def test_no_admin_org_returned(mock_ldap_class, dataset, caplog, test_user):
-    """Test when check_admin_org_mismatch returns None."""
+    """Test when get_project_quota_granter returns None."""
     dataset.metadata_owner = factories.MetadataProviderFactory(
         user=test_user, organization="test-org", admin_organization=None
     )
@@ -69,13 +68,13 @@ def test_no_admin_org_returned(mock_ldap_class, dataset, caplog, test_user):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     # Capture log output
     with caplog.at_level(logging.INFO):
         call_command("check_admin_orgs")
 
-    # Verify no mismatch was logged (since check_admin_org_mismatch returned None)
+    # Verify no mismatch was logged (since get_project_quota_granter returned None)
     assert len(caplog.records) == 1
     assert "Datasets with admin org mismatch checked" in caplog.records[0].message
 
@@ -91,12 +90,12 @@ def test_only_ida_datasets_processed(mock_ldap_class, dataset, non_ida_dataset, 
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "test-org"
+    mock_ldap.get_project_quota_granter.return_value = "test-org"
 
     call_command("check_admin_orgs")
 
-    # Verify check_admin_org_mismatch was called only once (for IDA dataset)
-    mock_ldap.check_admin_org_mismatch.assert_called_once_with("2001479")
+    # Verify get_project_quota_granter was called only once (for IDA dataset)
+    mock_ldap.get_project_quota_granter.assert_called_once_with("2001479")
 
 
 @pytest.mark.django_db
@@ -132,14 +131,14 @@ def test_multiple_ida_datasets(mock_ldap_class, dataset, test_user):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "different-org"
+    mock_ldap.get_project_quota_granter.return_value = "different-org"
 
     call_command("check_admin_orgs")
 
-    # Verify check_admin_org_mismatch was called for both projects
-    assert mock_ldap.check_admin_org_mismatch.call_count == 2
-    mock_ldap.check_admin_org_mismatch.assert_any_call("2001479")
-    mock_ldap.check_admin_org_mismatch.assert_any_call("2001480")
+    # Verify get_project_quota_granter was called for both projects
+    assert mock_ldap.get_project_quota_granter.call_count == 2
+    mock_ldap.get_project_quota_granter.assert_any_call("2001479")
+    mock_ldap.get_project_quota_granter.assert_any_call("2001480")
 
 
 @pytest.mark.django_db
@@ -153,7 +152,7 @@ def test_logging_format(mock_ldap_class, dataset, caplog, test_user):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "admin-org-123"
+    mock_ldap.get_project_quota_granter.return_value = "admin-org-123"
 
     # Capture log output
     with caplog.at_level(logging.INFO):
@@ -189,7 +188,7 @@ def test_ldap_idm_exception_handling(mock_ldap_class, dataset, test_user):
 @pytest.mark.django_db
 @patch("apps.core.management.commands.check_admin_orgs.LdapIdm")
 def test_check_admin_org_mismatch_exception_handling(mock_ldap_class, dataset, test_user):
-    """Test behavior when check_admin_org_mismatch raises an exception."""
+    """Test behavior when get_project_quota_granter raises an exception."""
     dataset.metadata_owner = factories.MetadataProviderFactory(
         user=test_user, organization="test-org", admin_organization=None
     )
@@ -197,7 +196,7 @@ def test_check_admin_org_mismatch_exception_handling(mock_ldap_class, dataset, t
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.side_effect = Exception("LDAP query failed")
+    mock_ldap.get_project_quota_granter.side_effect = Exception("LDAP query failed")
 
     # The command should propagate the exception
     with pytest.raises(Exception) as exc_info:
@@ -230,14 +229,14 @@ def test_dataset_with_org_in_admin_org_map_skipped(
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "some-admin-org"
+    mock_ldap.get_project_quota_granter.return_value = "some-admin-org"
 
     # Capture log output
     with caplog.at_level(logging.INFO):
         call_command("check_admin_orgs")
 
-    # Verify check_admin_org_mismatch was NOT called (dataset was skipped)
-    mock_ldap.check_admin_org_mismatch.assert_not_called()
+    # Verify get_project_quota_granter was NOT called (dataset was skipped)
+    mock_ldap.get_project_quota_granter.assert_not_called()
 
     # Verify only the completion message was logged
     assert len(caplog.records) == 1
@@ -291,14 +290,14 @@ def test_mixed_datasets_org_in_map_and_not_in_map(
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "some-admin-org"
+    mock_ldap.get_project_quota_granter.return_value = "some-admin-org"
 
     # Capture log output
     with caplog.at_level(logging.INFO):
         call_command("check_admin_orgs")
 
-    # Verify check_admin_org_mismatch was called only for the dataset NOT in admin_org_map
-    mock_ldap.check_admin_org_mismatch.assert_called_once_with("2001482")
+    # Verify get_project_quota_granter was called only for the dataset NOT in admin_org_map
+    mock_ldap.get_project_quota_granter.assert_called_once_with("2001482")
 
     # Verify only the completion message was logged (no mismatch since we returned same org)
     assert len(caplog.records) == 2
@@ -315,6 +314,6 @@ def test_dataset_with_admin_org_already_set(mock_ldap_class, dataset, test_user)
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "some-admin-org"
+    mock_ldap.get_project_quota_granter.return_value = "some-admin-org"
     call_command("check_admin_orgs")
-    mock_ldap.check_admin_org_mismatch.assert_not_called()
+    mock_ldap.get_project_quota_granter.assert_not_called()

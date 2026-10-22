@@ -87,3 +87,6 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 ALLOW_LOAD_TEST_DATA = True
 ALLOW_LOAD_PAS_TEST_DATA = False
+
+
+LDAP_SERVICE_CLASS = "apps.users.ldap.MockLdapIdm"

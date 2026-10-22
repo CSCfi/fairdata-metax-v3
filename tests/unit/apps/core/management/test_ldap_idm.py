@@ -1,17 +1,16 @@
 from unittest.mock import Mock, patch
 
-from django.test import override_settings
 import pytest
 from ldap3 import ALL, AUTO_BIND_NO_TLS, SAFE_SYNC, SIMPLE
 
-from apps.core.management.commands._ldap_idm import LdapIdm
+from apps.users.ldap import LdapIdm
 
 
 class TestLdapIdm:
     """Test cases for LdapIdm class."""
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_init_success(self, mock_connection_class, mock_server_class):
         """Test successful LdapIdm initialization."""
         # Setup mocks
@@ -46,8 +45,8 @@ class TestLdapIdm:
         assert ldap_idm.server == mock_server
         assert ldap_idm.conn == mock_conn
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_get_user_service_profile_success(self, mock_connection_class, mock_server_class):
         """Test successful get_user_service_profile call."""
         # Setup mocks
@@ -72,7 +71,7 @@ class TestLdapIdm:
         result = ldap_idm.get_user_service_profile(user_dn, project_num)
 
         # Verify search was called with correct parameters
-        expected_search_dn = "CN=SP_IDA01_2001479_=testuser,ou=users,dc=test,dc=com"
+        expected_search_dn = "cn=SP_IDA01_2001479_=testuser,ou=users,dc=test,dc=com"
         mock_conn.search.assert_called_once_with(
             expected_search_dn, "(objectclass=*)", attributes=["CSCServiceIDAQuotaGranter"]
         )
@@ -80,8 +79,8 @@ class TestLdapIdm:
         # Verify result
         assert result == mock_response[0]
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_get_user_service_profile_not_found(self, mock_connection_class, mock_server_class):
         """Test get_user_service_profile when user is not found."""
         # Setup mocks
@@ -105,8 +104,8 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_get_project_by_id_success(self, mock_connection_class, mock_server_class):
         """Test successful get_project_by_id call."""
         # Setup mocks
@@ -137,7 +136,7 @@ class TestLdapIdm:
 
         # Verify search was called with correct parameters
         mock_conn.search.assert_called_once_with(
-            "OU=Projects,ou=idm,dc=csc,dc=fi",
+            "ou=Projects,ou=idm,dc=csc,dc=fi",
             "(CSCprjNum=2001479)",
             attributes=["CSCprjNum", "CSCPrjHomeOrganization", "CSCPrjPriResp"],
         )
@@ -145,8 +144,8 @@ class TestLdapIdm:
         # Verify result
         assert result == mock_response[0]
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_get_project_by_id_not_found(self, mock_connection_class, mock_server_class):
         """Test get_project_by_id when project is not found."""
         # Setup mocks
@@ -169,8 +168,8 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_get_org_by_id_success(self, mock_connection_class, mock_server_class):
         """Test successful get_org_by_id call."""
         # Setup mocks
@@ -193,7 +192,7 @@ class TestLdapIdm:
 
         # Verify search was called with correct parameters
         mock_conn.search.assert_called_once_with(
-            "OU=Organizations,ou=idm,dc=csc,dc=fi",
+            "ou=Organizations,ou=idm,dc=csc,dc=fi",
             "(test-org-id)",
             attributes=["schacHomeOrganization"],
         )
@@ -201,8 +200,8 @@ class TestLdapIdm:
         # Verify result
         assert result == mock_response[0]
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_get_org_by_id_not_found(self, mock_connection_class, mock_server_class):
         """Test get_org_by_id when organization is not found."""
         # Setup mocks
@@ -225,10 +224,10 @@ class TestLdapIdm:
         # Verify result is None
         assert result is None
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
-    def test_check_admin_org_mismatch_success(self, mock_connection_class, mock_server_class):
-        """Test successful check_admin_org_mismatch call."""
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
+    def test_get_project_quota_granter_success(self, mock_connection_class, mock_server_class):
+        """Test successful get_project_quota_granter call."""
         # Setup mocks
         mock_server = Mock()
         mock_server_class.return_value = mock_server
@@ -252,30 +251,30 @@ class TestLdapIdm:
 
         # Mock search responses
         def mock_search_side_effect(search_base, search_filter, attributes):
-            if "OU=Projects" in search_base:
+            if "ou=Projects" in search_base:
                 return (True, [1], [project_data], None)
-            elif "CN=SP_IDA01" in search_base:
+            elif "cn=SP_IDA01" in search_base:
                 return (True, [1], [user_data], None)
-            elif "OU=Organizations" in search_base:
+            elif "ou=Organizations" in search_base:
                 return (True, [1], [org_data], None)
             else:
                 return (False, [], [], None)
 
         mock_conn.search.side_effect = mock_search_side_effect
 
-        # Test check_admin_org_mismatch
+        # Test get_project_quota_granter
         project_id = "2001479"
-        result = ldap_idm.check_admin_org_mismatch(project_id)
+        result = ldap_idm.get_project_quota_granter(project_id)
 
         # Verify result
-        assert result == ["test-org.fi"]
+        assert result == "test-org.fi"
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
-    def test_check_admin_org_mismatch_project_not_found(
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
+    def test_get_project_quota_granter_project_not_found(
         self, mock_connection_class, mock_server_class
     ):
-        """Test check_admin_org_mismatch when project is not found."""
+        """Test get_project_quota_granter when project is not found."""
         # Setup mocks
         mock_server = Mock()
         mock_server_class.return_value = mock_server
@@ -289,19 +288,19 @@ class TestLdapIdm:
         # Create LdapIdm instance
         ldap_idm = LdapIdm()
 
-        # Test check_admin_org_mismatch
+        # Test get_project_quota_granter
         project_id = "9999999"
-        result = ldap_idm.check_admin_org_mismatch(project_id)
+        result = ldap_idm.get_project_quota_granter(project_id)
 
         # Verify result is None
         assert result is None
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
-    def test_check_admin_org_mismatch_empty_primary_responsible(
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
+    def test_get_project_quota_granter_empty_primary_responsible(
         self, mock_connection_class, mock_server_class
     ):
-        """Test check_admin_org_mismatch when CSCPrjPriResp is an empty list."""
+        """Test get_project_quota_granter when CSCPrjPriResp is an empty list."""
         # Setup mocks
         mock_server = Mock()
         mock_server_class.return_value = mock_server
@@ -316,19 +315,19 @@ class TestLdapIdm:
         # Create LdapIdm instance
         ldap_idm = LdapIdm()
 
-        # Test check_admin_org_mismatch
+        # Test get_project_quota_granter
         project_id = "2001479"
-        result = ldap_idm.check_admin_org_mismatch(project_id)
+        result = ldap_idm.get_project_quota_granter(project_id)
 
         # Should return None when CSCPrjPriResp is empty
         assert result is None
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
-    def test_check_admin_org_mismatch_user_not_found(
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
+    def test_get_project_quota_granter_user_not_found(
         self, mock_connection_class, mock_server_class
     ):
-        """Test check_admin_org_mismatch when user service profile is not found."""
+        """Test get_project_quota_granter when user service profile is not found."""
         # Setup mocks
         mock_server = Mock()
         mock_server_class.return_value = mock_server
@@ -341,7 +340,7 @@ class TestLdapIdm:
 
         # Mock search responses
         def mock_search_side_effect(search_base, search_filter, attributes):
-            if "OU=Projects" in search_base:
+            if "ou=Projects" in search_base:
                 return (True, [1], [project_data], None)
             else:
                 return (False, [], [], None)
@@ -351,19 +350,19 @@ class TestLdapIdm:
         # Create LdapIdm instance
         ldap_idm = LdapIdm()
 
-        # Test check_admin_org_mismatch
+        # Test get_project_quota_granter
         project_id = "2001479"
-        result = ldap_idm.check_admin_org_mismatch(project_id)
+        result = ldap_idm.get_project_quota_granter(project_id)
 
         # Verify result is None
         assert result is None
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
-    def test_check_admin_org_mismatch_no_quota_granter(
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
+    def test_get_project_quota_granter_no_quota_granter(
         self, mock_connection_class, mock_server_class
     ):
-        """Test check_admin_org_mismatch when user has no quota granter."""
+        """Test get_project_quota_granter when user has no quota granter."""
         # Setup mocks
         mock_server = Mock()
         mock_server_class.return_value = mock_server
@@ -379,9 +378,9 @@ class TestLdapIdm:
 
         # Mock search responses
         def mock_search_side_effect(search_base, search_filter, attributes):
-            if "OU=Projects" in search_base:
+            if "ou=Projects" in search_base:
                 return (True, [1], [project_data], None)
-            elif "CN=SP_IDA01" in search_base:
+            elif "cn=SP_IDA01" in search_base:
                 return (True, [1], [user_data], None)
             else:
                 return (False, [], [], None)
@@ -391,19 +390,19 @@ class TestLdapIdm:
         # Create LdapIdm instance
         ldap_idm = LdapIdm()
 
-        # Test check_admin_org_mismatch
+        # Test get_project_quota_granter
         project_id = "2001479"
-        result = ldap_idm.check_admin_org_mismatch(project_id)
+        result = ldap_idm.get_project_quota_granter(project_id)
 
         # Verify result is None
         assert result is None
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
-    def test_check_admin_org_mismatch_org_not_found(
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
+    def test_get_project_quota_granter_org_not_found(
         self, mock_connection_class, mock_server_class
     ):
-        """Test check_admin_org_mismatch when organization is not found."""
+        """Test get_project_quota_granter when organization is not found."""
         # Setup mocks
         mock_server = Mock()
         mock_server_class.return_value = mock_server
@@ -421,9 +420,9 @@ class TestLdapIdm:
 
         # Mock search responses
         def mock_search_side_effect(search_base, search_filter, attributes):
-            if "OU=Projects" in search_base:
+            if "ou=Projects" in search_base:
                 return (True, [1], [project_data], None)
-            elif "CN=SP_IDA01" in search_base:
+            elif "cn=SP_IDA01" in search_base:
                 return (True, [1], [user_data], None)
             else:
                 return (False, [], [], None)
@@ -433,15 +432,15 @@ class TestLdapIdm:
         # Create LdapIdm instance
         ldap_idm = LdapIdm()
 
-        # Test check_admin_org_mismatch
+        # Test get_project_quota_granter
         project_id = "2001479"
-        result = ldap_idm.check_admin_org_mismatch(project_id)
+        result = ldap_idm.get_project_quota_granter(project_id)
 
         # Verify result is None
         assert result is None
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_get_user_service_profile_dn_parsing(self, mock_connection_class, mock_server_class):
         """Test get_user_service_profile with different DN formats."""
         # Setup mocks
@@ -465,17 +464,17 @@ class TestLdapIdm:
             (
                 "uid=testuser,ou=users,dc=test,dc=com",
                 "2001479",
-                "CN=SP_IDA01_2001479_=testuser,ou=users,dc=test,dc=com",
+                "cn=SP_IDA01_2001479_=testuser,ou=users,dc=test,dc=com",
             ),
             (
                 "cn=testuser,ou=users,dc=test,dc=com",
                 "2001479",
-                "CN=SP_IDA01_2001479_testuser,ou=users,dc=test,dc=com",
+                "cn=SP_IDA01_2001479_testuser,ou=users,dc=test,dc=com",
             ),
             (
                 "uid=testuser,ou=users,dc=test,dc=com",
                 "123456",
-                "CN=SP_IDA01_123456_=testuser,ou=users,dc=test,dc=com",
+                "cn=SP_IDA01_123456_=testuser,ou=users,dc=test,dc=com",
             ),
         ]
 
@@ -494,8 +493,8 @@ class TestLdapIdm:
             # Verify result
             assert result == mock_response[0]
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_connection_bind_failure(self, mock_connection_class, mock_server_class):
         """Test LdapIdm initialization when connection bind fails."""
         # Setup mocks
@@ -510,8 +509,8 @@ class TestLdapIdm:
         with pytest.raises(Exception, match="Connection failed"):
             LdapIdm()
 
-    @patch("apps.core.management.commands._ldap_idm.Server")
-    @patch("apps.core.management.commands._ldap_idm.Connection")
+    @patch("apps.users.ldap.Server")
+    @patch("apps.users.ldap.Connection")
     def test_search_exception_handling(self, mock_connection_class, mock_server_class):
         """Test exception handling in search methods."""
         # Setup mocks

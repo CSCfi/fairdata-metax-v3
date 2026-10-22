@@ -1144,6 +1144,7 @@ def tweaked_settings(settings):
     settings.LDAP_PORT = 636
     settings.LDAP_BIND_DN = "cn=admin,dc=test,dc=com"
     settings.LDAP_PASSWORD = "testpassword"
+    settings.LDAP_SERVICE_CLASS = "apps.users.ldap.MockLdapIdm"
 
     settings.ROR_ZENODO_API_BASE = "https://zenodo.org/api"
     settings.ROR_DOWNLOAD_DIR = "."

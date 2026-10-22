@@ -2,6 +2,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from django.core.management import call_command
+
 from apps.core import factories
 from apps.files import factories as file_factories
 from apps.users.models import AdminOrganization
@@ -22,7 +23,7 @@ def test_metadata_provider_admin_org_update(mock_ldap_class, test_user):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     call_command("populate_admin_orgs")
 
@@ -60,7 +61,7 @@ def test_dataset_admin_org_update_with_mismatch(
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "quota-granter-org"
+    mock_ldap.get_project_quota_granter.return_value = "quota-granter-org"
     old_metadata_owner = dataset.metadata_owner
     old_metadata_owner.refresh_from_db()
 
@@ -96,7 +97,7 @@ def test_no_admin_org_mismatch(mock_ldap_class, test_user, ida_storage, data_cat
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
     old_metadata_owner = dataset.metadata_owner
 
     call_command("populate_admin_orgs")
@@ -141,7 +142,7 @@ def test_multiple_ida_datasets(mock_ldap_class, dataset, metadata_provider_old_a
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = "quota-granter-org"
+    mock_ldap.get_project_quota_granter.return_value = "quota-granter-org"
 
     call_command("populate_admin_orgs")
 
@@ -155,7 +156,7 @@ def test_multiple_ida_datasets(mock_ldap_class, dataset, metadata_provider_old_a
     # based on admin_org_map. Since both datasets' metadata_owners have non-None
     # admin_organizations ("test-admin-org" and "old-admin-org"), they won't be updated
     # in the first part. The second part should skip them if organization is in admin_org_map,
-    # but if check_admin_org_mismatch was called and returned a value, the datasets
+    # but if get_project_quota_granter was called and returned a value, the datasets
     # might have been updated. Let's verify the final state.
     # Note: The exact behavior depends on whether the skip at line 40 works correctly
     # with prefetch_related. The important thing is that the datasets are in a valid state.
@@ -171,8 +172,8 @@ def test_empty_dataset_queryset(mock_ldap_class):
 
     call_command("populate_admin_orgs")
 
-    # Verify no calls to check_admin_org_mismatch
-    mock_ldap.check_admin_org_mismatch.assert_not_called()
+    # Verify no calls to get_project_quota_granter
+    mock_ldap.get_project_quota_granter.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -181,7 +182,7 @@ def test_ldap_idm_initialization(mock_ldap_class, dataset):
     """Test that LdapIdm is properly initialized."""
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     call_command("populate_admin_orgs")
 
@@ -217,11 +218,11 @@ def test_ldap_idm_exception_handling(mock_ldap_class, dataset):
 @pytest.mark.django_db
 @patch("apps.core.management.commands.populate_admin_orgs.LdapIdm")
 def test_check_admin_org_mismatch_exception_handling(mock_ldap_class, dataset):
-    """Test behavior when check_admin_org_mismatch raises an exception."""
+    """Test behavior when get_project_quota_granter raises an exception."""
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.side_effect = Exception("LDAP query failed")
+    mock_ldap.get_project_quota_granter.side_effect = Exception("LDAP query failed")
 
     # The command should propagate the exception
     with pytest.raises(Exception) as exc_info:
@@ -287,7 +288,7 @@ def test_mixed_admin_org_results(mock_ldap_class, test_user, data_catalog):
             return "quota-granter-org-1"
         return None  # No admin org for second project
 
-    mock_ldap.check_admin_org_mismatch.side_effect = side_effect
+    mock_ldap.get_project_quota_granter.side_effect = side_effect
 
     call_command("populate_admin_orgs")
 
@@ -318,7 +319,7 @@ def test_metadata_provider_organization_update_only(mock_ldap_class, test_user):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     call_command("populate_admin_orgs")
 
@@ -334,7 +335,7 @@ def test_dataset_save_not_called_when_no_admin_org(mock_ldap_class, dataset):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     # Mock the save method to track calls
     with patch.object(dataset.metadata_owner, "save") as mock_save:
@@ -359,7 +360,7 @@ def test_f_expression_update(mock_ldap_class, test_user):
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     # Store original values
     original_org = metadata_provider.organization
@@ -402,7 +403,7 @@ def test_metadata_provider_created_with_correct_data_from_admin_org_map(
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     # Store original admin_organization value
     original_admin_org = dataset.metadata_owner.admin_organization
@@ -420,8 +421,8 @@ def test_metadata_provider_created_with_correct_data_from_admin_org_map(
     assert dataset.metadata_owner.admin_organization == "test-admin-org"
     assert dataset.metadata_owner.admin_organization != original_admin_org
 
-    # Verify check_admin_org_mismatch was NOT called due to continue statement
-    mock_ldap.check_admin_org_mismatch.assert_not_called()
+    # Verify get_project_quota_granter was NOT called due to continue statement
+    mock_ldap.get_project_quota_granter.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -460,7 +461,7 @@ def test_metadata_provider_retrieved_when_already_exists(
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     call_command("populate_admin_orgs")
 
@@ -480,8 +481,8 @@ def test_metadata_provider_retrieved_when_already_exists(
     )
     assert providers.count() == 1
 
-    # Verify check_admin_org_mismatch was NOT called due to continue statement
-    mock_ldap.check_admin_org_mismatch.assert_not_called()
+    # Verify get_project_quota_granter was NOT called due to continue statement
+    mock_ldap.get_project_quota_granter.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -510,7 +511,7 @@ def test_metadata_provider_with_none_admin_org_in_map(
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     call_command("populate_admin_orgs")
 
@@ -523,8 +524,8 @@ def test_metadata_provider_with_none_admin_org_in_map(
     assert metadata_provider.organization == "test-org"
     assert metadata_provider.admin_organization is None
 
-    # Verify check_admin_org_mismatch was NOT called due to continue statement
-    mock_ldap.check_admin_org_mismatch.assert_not_called()
+    # Verify get_project_quota_granter was NOT called due to continue statement
+    mock_ldap.get_project_quota_granter.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -553,7 +554,7 @@ def test_metadata_provider_not_created_when_org_not_in_map(
     # Mock LdapIdm instance
     mock_ldap = Mock()
     mock_ldap_class.return_value = mock_ldap
-    mock_ldap.check_admin_org_mismatch.return_value = None
+    mock_ldap.get_project_quota_granter.return_value = None
 
     original_metadata_owner_id = dataset.metadata_owner.id
 
@@ -566,5 +567,5 @@ def test_metadata_provider_not_created_when_org_not_in_map(
     assert dataset.metadata_owner.id == original_metadata_owner_id
     assert dataset.metadata_owner.organization == "unknown-org"
 
-    # Verify check_admin_org_mismatch WAS called since continue was not executed
-    mock_ldap.check_admin_org_mismatch.assert_called_once()
+    # Verify get_project_quota_granter WAS called since continue was not executed
+    mock_ldap.get_project_quota_granter.assert_called_once()

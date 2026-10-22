@@ -1,12 +1,12 @@
 import logging
+
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.db.models import F
-from django.db.models.expressions import Case, When, Value
+from django.db.models.expressions import Case, Value, When
 
-from apps.core.models import Dataset, MetadataProvider
-from apps.core.management.commands._ldap_idm import LdapIdm
 from apps.core.management.initial_data.admin_org_map import admin_org_map
+from apps.core.models import Dataset, MetadataProvider
+from apps.users.ldap import LdapIdm
 from apps.users.models import AdminOrganization
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ class Command(BaseCommand):
             if dataset.metadata_owner.organization in admin_org_map:
                 continue  # Skip checking for quota granter for admin_org_map
 
-            if admin_org := ldap_idm.check_admin_org_mismatch(dataset.file_set.csc_project):
+            if admin_org := ldap_idm.get_project_quota_granter(dataset.file_set.csc_project):
                 if (
                     admin_org == dataset.metadata_owner.admin_organization
                     or not AdminOrganization.objects.filter(id=admin_org).exists()
