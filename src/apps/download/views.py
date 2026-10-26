@@ -197,6 +197,5 @@ class DownloadAuthorizeView(DatasetDownloadAPIView):
             )
 
         response = Response(resp_serializer.validated_data)
-        if session_created:
-            download_session.add_to_response(response)
+        download_session.add_to_response(response)
         return response

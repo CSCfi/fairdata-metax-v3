@@ -8,7 +8,7 @@ from rest_framework.views import Request, Response
 
 @dataclass
 class DownloadSession:
-    """Simple custom session stored in a session cookie, expires when e.g. browser is closed.
+    """Simple custom session stored in a session cookie, persists when browser is closed.
 
     Used for identifying shares that were generated during this browser session without logging in.
     Shares generated for authenticated users are identified by user id.
@@ -37,10 +37,11 @@ class DownloadSession:
         return cls(id=session_id), created
 
     def add_to_response(self, response: Response):
-        """Add self.id to response cookie."""
+        """Add download session id to response cookie."""
         response.set_cookie(
             key=settings.DOWNLOAD_METAX_SESSION_COOKIE,
             value=self.id,
+            max_age=6 * 30 * 24 * 60 * 60,  # ~6 months
             httponly=True,
             secure=True,
             samesite="Lax",
