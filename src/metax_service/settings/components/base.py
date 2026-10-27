@@ -70,6 +70,8 @@ ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS]
 
 INTERNAL_IPS = env.str("INTERNAL_IPS", "127.0.0.1").split(",")
 
+DATA_UPLOAD_MAX_MEMORY_SIZE = env.int("DATA_UPLOAD_MAX_MEMORY_SIZE", 5242880)  # 5 MB
+
 # Application definition
 
 DEFAULT_APPS = [
