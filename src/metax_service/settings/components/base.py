@@ -260,6 +260,7 @@ REST_FRAMEWORK = {
         "rest_framework.parsers.JSONParser",
     ],
     "DATETIME_FORMAT": "%Y-%m-%dT%H:%M:%SZ",
+    "LIST_SERIALIZER_ERRORS_AS_DICT": False,
 }
 ENABLE_DRF_TOKEN_AUTH = env.bool("ENABLE_DRF_TOKEN_AUTH", False)
 if ENABLE_DRF_TOKEN_AUTH:
