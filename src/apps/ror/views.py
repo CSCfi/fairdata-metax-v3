@@ -10,6 +10,7 @@ from apps.common.serializers.fields import CommaSeparatedListField, ListValidCho
 from .models import RorOrganization, RorOrganizationName
 from .serializers import RorOrganizationSerializer
 
+
 class RorPagination(PageNumberPagination):
     """Page-number pagination for ROR with graceful handling of invalid inputs."""
 
@@ -61,22 +62,22 @@ class RorFieldsQueryParamsSerializer(serializers.Serializer):
 
 
 class RorOrganizationListQueryParamsSerializer(RorFieldsQueryParamsSerializer):
-    status = CommaSeparatedListField(   
-    child=ListValidChoicesField(choices=RorOrganization.STATUS_CHOICES), 
-       default=[RorOrganization.STATUS_ACTIVE],
+    status = CommaSeparatedListField(
+        child=ListValidChoicesField(choices=RorOrganization.STATUS_CHOICES),
+        default=[RorOrganization.STATUS_ACTIVE],
     )
     country_code = CommaSeparatedListField(
-       child=serializers.CharField(),
-       default=[],
+        child=serializers.CharField(),
+        default=[],
     )
     types = CommaSeparatedListField(
-       child=ListValidChoicesField(choices=RorOrganization.ROR_TYPE_CHOICES),
-       default=[],
+        child=ListValidChoicesField(choices=RorOrganization.ROR_TYPE_CHOICES),
+        default=[],
     )
     name = serializers.CharField(required=False, allow_blank=True, default="")
     name_type = CommaSeparatedListField(
-       child=ListValidChoicesField(choices=RorOrganizationName.NAME_TYPE_CHOICES),
-       default=[],
+        child=ListValidChoicesField(choices=RorOrganizationName.NAME_TYPE_CHOICES),
+        default=[],
     )
 
     def validate_country_code(self, value: list[str]) -> list[str]:
@@ -100,6 +101,7 @@ class RorOrganizationViewSet(CommonReadOnlyModelViewSet):
     pagination_class = RorPagination
     lookup_field = "id"
     lookup_url_kwarg = "ror_id"
+    lookup_value_regex = ".+"  # Allow slashes in the lookup value
     query_serializers = [
         {"class": RorOrganizationListQueryParamsSerializer, "actions": ["list"]},
         {"class": RorFieldsQueryParamsSerializer, "actions": ["retrieve"]},

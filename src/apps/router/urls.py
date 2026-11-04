@@ -4,12 +4,17 @@ from rest_framework_nested import routers
 
 from apps.actors.views import OrganizationViewSet
 from apps.core import views as core_views
-from apps.download.views import DownloadAuthorizeView, DownloadAvailableView, DownloadStatusView
+from apps.download.views import (
+    DownloadAuthorizeView,
+    DownloadAvailableView,
+    DownloadStatusView,
+)
 from apps.files.views import DirectoryViewSet, FileCharacteristicsViewSet, FileViewSet
 from apps.refdata.models import reference_data_models
 from apps.refdata.views import get_viewset_for_model
 from apps.rems.views import REMSApplicationsViewSet
 from apps.retriever.views import DataciteConversionViewSet
+from apps.ror.views import RorOrganizationViewSet
 from apps.users.views import UserViewSet
 
 from .router import CommonRouter
@@ -84,12 +89,13 @@ urlpatterns = [
     re_path("download/available/(?P<dataset_pk>[^/.]+)", DownloadAvailableView.as_view()),
 ]
 
+# ROR app
+
+router.register("ror", RorOrganizationViewSet, basename="ror")
 
 # Users list
 if settings.ENABLE_USERS_VIEW:
     router.register(r"users", UserViewSet, basename="users")
-
-from apps.ror.urls import urlpatterns as ror_urlpatterns
 
 urlpatterns += [
     # Custom patterns
@@ -119,5 +125,4 @@ urlpatterns += [
     ),
     path("", include(router.urls)),
     path("", include(dataset_router.urls)),
-    *ror_urlpatterns,
 ]
