@@ -1,0 +1,107 @@
+import pytest
+from altcha import Challenge, Payload, solve_challenge
+
+
+@pytest.mark.django_db
+def test_download_challenge(client):
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200
+
+    challenge = Challenge.from_dict(resp.json())
+    solution = solve_challenge(challenge)
+    payload = Payload(challenge=challenge, solution=solution)
+
+    resp = client.post(
+        "/v3/download/challenges/verify", data=payload.to_dict(), content_type="application/json"
+    )
+    assert resp.status_code == 200, resp.data
+
+
+@pytest.mark.django_db
+def test_download_challenge_invalid_signature(client):
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200
+
+    challenge = Challenge.from_dict(resp.json())
+    challenge.signature += "jeejee"
+    solution = solve_challenge(challenge)
+    payload = Payload(challenge=challenge, solution=solution)
+
+    resp = client.post(
+        "/v3/download/challenges/verify", data=payload.to_dict(), content_type="application/json"
+    )
+    assert resp.status_code == 403
+    assert "Invalid signature" in resp.data
+
+
+@pytest.mark.django_db
+def test_download_challenge_invalid_solution(client):
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200
+
+    challenge = Challenge.from_dict(resp.json())
+    solution = solve_challenge(challenge)
+    solution.counter += 10
+    payload = Payload(challenge=challenge, solution=solution)
+
+    resp = client.post(
+        "/v3/download/challenges/verify", data=payload.to_dict(), content_type="application/json"
+    )
+    assert resp.status_code == 403
+    assert "Invalid solution" in resp.data
+
+
+@pytest.mark.django_db
+def test_download_challenge_missing_payload(client):
+    resp = client.post("/v3/download/challenges/verify", content_type="application/json")
+    assert resp.status_code == 400
+    assert "Missing challenge payload" in resp.data
+
+
+@pytest.mark.django_db
+def test_download_challenge_invalid_payload(client):
+    resp = client.post(
+        "/v3/download/challenges/verify", data={"bleh": 1}, content_type="application/json"
+    )
+    assert resp.status_code == 400
+    assert "Invalid challenge payload" in resp.data
+
+
+@pytest.mark.django_db
+def test_download_challenge_prevent_reuse(client, settings):
+    # Enable cache so used challenges can be stored
+    settings.CACHES["default"] = {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    }
+
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200
+
+    challenge = Challenge.from_dict(resp.json())
+    solution = solve_challenge(challenge)
+    payload = Payload(challenge=challenge, solution=solution)
+
+    data = payload.to_dict()
+    resp = client.post(
+        "/v3/download/challenges/verify", data=data, content_type="application/json"
+    )
+    assert resp.status_code == 200, resp.data
+
+    resp = client.post(
+        "/v3/download/challenges/verify", data=data, content_type="application/json"
+    )
+    assert resp.status_code == 403, resp.data
+    assert "Challenge already used" in resp.data
+
+
+@pytest.mark.django_db
+def test_download_challenge_not_enabled(settings, client):
+    settings.DOWNLOAD_ALTCHA_HMAC_SECRET = ""
+
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 503
+    assert "not enabled" in resp.data
+
+    resp = client.post("/v3/download/challenges/verify")
+    assert resp.status_code == 503
+    assert "not enabled" in resp.data

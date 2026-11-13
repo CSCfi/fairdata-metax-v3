@@ -7,6 +7,7 @@ from apps.core import views as core_views
 from apps.download.views import (
     DownloadAuthorizeView,
     DownloadAvailableView,
+    DownloadChallengeViewSet,
     DownloadStatusView,
 )
 from apps.files.views import DirectoryViewSet, FileCharacteristicsViewSet, FileViewSet
@@ -88,6 +89,7 @@ urlpatterns = [
     path("download/status", DownloadStatusView.as_view()),
     re_path("download/available/(?P<dataset_pk>[^/.]+)", DownloadAvailableView.as_view()),
 ]
+router.register("download/challenges", DownloadChallengeViewSet, basename="download-challenges")
 
 # ROR app
 

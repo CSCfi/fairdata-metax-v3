@@ -153,6 +153,10 @@ class FileDeleteListFilterSet(FileFilterSet):
     )
 
 
+class FilesRetrieveQueryParamsSerializer(serializers.Serializer):
+    dataset = serializers.UUIDField(required=False)
+
+
 class FilesDatasetsQueryParamsSerializer(serializers.Serializer):
     relations = serializers.BooleanField(
         default=False, help_text="List dataset relations per file"
@@ -352,6 +356,10 @@ class FileViewSet(BaseFileViewSet):
     # TODO: Restore files action (=convert removed files to "not removed", should not undeprecate datasets)
 
     query_serializers = BaseFileViewSet.query_serializers + [
+        {
+            "class": FilesRetrieveQueryParamsSerializer,
+            "actions": ["retrieve"],
+        },
         {
             "class": FilesDatasetsQueryParamsSerializer,
             "actions": ["datasets"],

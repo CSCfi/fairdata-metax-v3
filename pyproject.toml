@@ -70,6 +70,7 @@ dependencies = [
     "dpres-file-formats @ git+https://github.com/Digital-Preservation-Finland/dpres-file-formats.git",
     "djangorestframework-gis>=1.2.0,<2",
     "ijson>=3.5.1",
+    "altcha>=2.3.0",
 ]
 
 [dependency-groups]

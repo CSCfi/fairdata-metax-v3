@@ -6,7 +6,8 @@ from dateutil.parser import parse
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.middleware.csrf import rotate_token
-from django.utils.translation import get_language, gettext_lazy as _
+from django.utils.translation import get_language
+from django.utils.translation import gettext_lazy as _
 from knox.auth import TokenAuthentication
 from rest_framework import authentication, exceptions
 

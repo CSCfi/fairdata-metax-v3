@@ -1139,6 +1139,8 @@ def tweaked_settings(settings):
     settings.DOWNLOAD_ENABLED = True
     settings.DOWNLOAD_HOST = "https://download-test"
     settings.DOWNLOAD_SECRET = "DOWNLOAD_SECRET"
+    settings.DOWNLOAD_ALTCHA_HMAC_SECRET = "DOWNLOAD_ALTCHA_SECRET"
+    settings.DOWNLOAD_ALTCHA_CHALLENGE_COST = 500
 
     settings.LDAP_HOST = "test.ldap.com"
     settings.LDAP_PORT = 636

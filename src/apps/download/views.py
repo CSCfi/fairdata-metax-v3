@@ -1,15 +1,19 @@
 import logging
 from uuid import UUID
 
-from django.http import Http404
+from django.core.cache import cache
 import requests
+from altcha import Payload, create_challenge, verify_solution
 from django.conf import settings
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import exceptions, serializers
+from rest_framework.decorators import action
 from rest_framework.generics import get_object_or_404
 from rest_framework.views import APIView, PermissionDenied, Response
+from rest_framework.viewsets import ViewSet
 
 from apps.common.exceptions import ServiceUnavailableError
 from apps.common.helpers import is_valid_uuid
@@ -199,3 +203,67 @@ class DownloadAuthorizeView(DatasetDownloadAPIView):
         response = Response(resp_serializer.validated_data)
         download_session.add_to_response(response)
         return response
+
+
+CHALLENGE_TIMEOUT = 5 * 60  # Challenge expiration time in seconds
+
+
+class DownloadChallengeViewSet(ViewSet):
+
+    @action(methods=["post"], detail=False, url_path="create")
+    def create_challenge(self, request):
+        if not settings.DOWNLOAD_ALTCHA_HMAC_SECRET:
+            return Response("Challenges are not enabled", status=503)
+
+        challenge = create_challenge(
+            algorithm="PBKDF2/SHA-256",
+            cost=settings.DOWNLOAD_ALTCHA_CHALLENGE_COST,
+            hmac_secret=settings.DOWNLOAD_ALTCHA_HMAC_SECRET,
+            expires_at=timezone.now() + timezone.timedelta(seconds=CHALLENGE_TIMEOUT),
+        )
+        return Response(challenge.to_dict())
+
+    @action(methods=["post"], detail=False)
+    def verify(self, request):
+        if not settings.DOWNLOAD_ALTCHA_HMAC_SECRET:
+            return Response("Challenges are not enabled", status=503)
+
+        data = request.data
+        if not data:
+            return Response("Missing challenge payload", status=400)
+        try:
+            payload = Payload.from_dict(request.data)
+        except Exception as err:
+            logger.warning(f"Parsing challenge payload failed: {err}")
+            return Response("Invalid challenge payload", status=400)
+
+        try:
+            result = verify_solution(
+                payload=payload,
+                hmac_secret=settings.DOWNLOAD_ALTCHA_HMAC_SECRET,
+            )
+        except Exception as err:
+            logger.warning(f"Challenge verification failed: {err}")
+            return Response("Verifying challenge failed", status=403)
+
+        nonce = payload.challenge.parameters.nonce
+        if cache.get(f"challenge:{nonce}"):
+            logger.warning("Challenge already used")
+            return Response("Challenge already used", status=403)
+
+        if not result.verified:
+            if result.expired:
+                error = "Challenge has expired"
+            elif result.invalid_signature:
+                error = "Invalid signature"
+            elif result.invalid_solution:
+                error = "Invalid solution"
+            else:
+                error = "Verifying challenge failed"
+            logger.warning(f"Challenge verification failed: {error}")
+            return Response(error, status=403)
+
+        # Mark challenge as used. Timeout should be at least until the challenge expires.
+        cache.set(f"challenge:{nonce}", 1, timeout=CHALLENGE_TIMEOUT)
+
+        return Response("ok")
