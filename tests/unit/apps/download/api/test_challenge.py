@@ -1,5 +1,10 @@
+from datetime import timedelta
+
+from django.utils import timezone
 import pytest
 from altcha import Challenge, Payload, solve_challenge
+
+from apps.download.sessions import PowSession
 
 
 @pytest.mark.django_db
@@ -105,3 +110,29 @@ def test_download_challenge_not_enabled(settings, client):
     resp = client.post("/v3/download/challenges/verify")
     assert resp.status_code == 503
     assert "not enabled" in resp.data
+
+
+@pytest.mark.django_db
+def test_download_challenge_too_soon(client, settings):
+    settings.DOWNLOAD_POW_MIN_SESSION_AGE = 10
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 403
+    assert int(resp.headers.get("Retry-After")) > 0
+    assert "Session too new" in resp.text
+
+
+@pytest.mark.django_db
+def test_download_challenge_session_mismatch(client):
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200
+
+    challenge = Challenge.from_dict(resp.json())
+    solution = solve_challenge(challenge)
+    payload = Payload(challenge=challenge, solution=solution)
+
+    client.cookies.clear()  # Reset session
+    resp = client.post(
+        "/v3/download/challenges/verify", data=payload.to_dict(), content_type="application/json"
+    )
+    assert resp.status_code == 403, resp.data
+    assert "session mismatch" in resp.text

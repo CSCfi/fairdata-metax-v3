@@ -1,5 +1,6 @@
 from django.conf import settings
 
+
 class SameOriginCookiesMiddleware:
     """Allow only specific cookies in CORS requests.
 
@@ -23,12 +24,13 @@ class SameOriginCookiesMiddleware:
             settings.SSO_SESSION_COOKIE,
             settings.CSRF_COOKIE_NAME,
             settings.DOWNLOAD_METAX_SESSION_COOKIE,
+            settings.DOWNLOAD_POW_SESSION_COOKIE,
         }
+
         origin = request.headers.get("origin")
         fetch_site = request.headers.get("sec-fetch-site")
         if origin and fetch_site not in {"none", "same-origin"}:
-            if fetch_site not in {"none", "same-origin"}:
-                request.COOKIES = {
-                    key: value for key, value in request.COOKIES.items() if key in allowed_cookies
-                }
+            request.COOKIES = {
+                key: value for key, value in request.COOKIES.items() if key in allowed_cookies
+            }
         return self.get_response(request)

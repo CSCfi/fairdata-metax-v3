@@ -1,10 +1,11 @@
 import logging
+import math
 from uuid import UUID
 
-from django.core.cache import cache
 import requests
 from altcha import Payload, create_challenge, verify_solution
 from django.conf import settings
+from django.core.cache import cache
 from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
@@ -24,7 +25,7 @@ from apps.download.serializers import (
     AuthorizationBodySerializer,
     AuthorizationResponseSerializer,
 )
-from apps.download.session import DownloadSession
+from apps.download.sessions import DownloadSession
 
 logger = logging.getLogger(__name__)
 
@@ -215,11 +216,27 @@ class DownloadChallengeViewSet(ViewSet):
         if not settings.DOWNLOAD_ALTCHA_HMAC_SECRET:
             return Response("Challenges are not enabled", status=503)
 
+        try:
+            pow_session = request.pow_session
+        except Exception as exc:
+            logger.error(f"Error getting pow session, is the middleware installed? {exc!s})")
+            raise
+
+        session_age = (timezone.now() - pow_session.timestamp).total_seconds()
+        min_age: int = settings.DOWNLOAD_POW_MIN_SESSION_AGE
+        if session_age < min_age:
+            return Response(
+                "Session too new, try again later",
+                status=403,
+                headers={"Retry-After": math.ceil(min_age - session_age)},
+            )
+
         challenge = create_challenge(
             algorithm="PBKDF2/SHA-256",
             cost=settings.DOWNLOAD_ALTCHA_CHALLENGE_COST,
             hmac_secret=settings.DOWNLOAD_ALTCHA_HMAC_SECRET,
             expires_at=timezone.now() + timezone.timedelta(seconds=CHALLENGE_TIMEOUT),
+            data={"session": pow_session.id},
         )
         return Response(challenge.to_dict())
 
@@ -227,6 +244,12 @@ class DownloadChallengeViewSet(ViewSet):
     def verify(self, request):
         if not settings.DOWNLOAD_ALTCHA_HMAC_SECRET:
             return Response("Challenges are not enabled", status=503)
+
+        try:
+            pow_session = request.pow_session
+        except Exception as exc:
+            logger.error(f"Error getting pow session, is the middleware installed? {exc!s})")
+            raise
 
         data = request.data
         if not data:
@@ -250,6 +273,11 @@ class DownloadChallengeViewSet(ViewSet):
         if cache.get(f"challenge:{nonce}"):
             logger.warning("Challenge already used")
             return Response("Challenge already used", status=403)
+
+        session = payload.challenge.parameters.data.get("session")
+        if session != pow_session.id:
+            logger.warning("Challenge session mismatch")
+            return Response("Challenge session mismatch", status=403)
 
         if not result.verified:
             if result.expired:

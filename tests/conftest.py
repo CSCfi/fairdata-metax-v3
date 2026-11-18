@@ -1111,6 +1111,7 @@ def tweaked_settings(settings):
     settings.MIDDLEWARE = [
         "django.contrib.sessions.middleware.SessionMiddleware",
         "django.middleware.csrf.CsrfViewMiddleware",
+        "apps.download.sessions.PowSessionMiddleware",
         "django.contrib.auth.middleware.AuthenticationMiddleware",
         "django.contrib.messages.middleware.MessageMiddleware",
         "simple_history.middleware.HistoryRequestMiddleware",
@@ -1141,6 +1142,7 @@ def tweaked_settings(settings):
     settings.DOWNLOAD_SECRET = "DOWNLOAD_SECRET"
     settings.DOWNLOAD_ALTCHA_HMAC_SECRET = "DOWNLOAD_ALTCHA_SECRET"
     settings.DOWNLOAD_ALTCHA_CHALLENGE_COST = 500
+    settings.DOWNLOAD_POW_MIN_SESSION_AGE = 0
 
     settings.LDAP_HOST = "test.ldap.com"
     settings.LDAP_PORT = 636
@@ -1152,6 +1154,7 @@ def tweaked_settings(settings):
     settings.ROR_DOWNLOAD_DIR = "."
     settings.ZENODO_CONCEPT_RECORD_ID = "6347574"
     settings.ZENODO_ACCESS_TOKEN = ""
+
 
 
 @pytest.fixture

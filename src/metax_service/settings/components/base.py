@@ -125,6 +125,7 @@ MIDDLEWARE = [
     "apps.cache.middleware.CachalotClearMiddleware",
     "apps.users.middleware.SameOriginCookiesMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "apps.download.sessions.PowSessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -362,17 +363,16 @@ SSO_TRUSTED_SERVICE_TOKEN = env.str("SSO_TRUSTED_SERVICE_TOKEN", None)
 # Note: CSRF_TRUSTED_ORIGINS require a scheme (e.g. https://someurl.com) in Django 4.0
 # but older versions expect scheme not to be present (e.g. someurl.com).
 CSRF_TRUSTED_ORIGINS = [
-    (
-        origin
-        if (origin.startswith("http://") or origin.startswith("https://"))
-        else f"https://{origin}"
-    )
+    origin if origin.startswith(("http://", "https://")) else f"https://{origin}"
     for origin in env.list("CSRF_TRUSTED_ORIGINS", [])
 ]
+CSRF_COOKIE_DOMAIN = env.str("CSRF_COOKIE_DOMAIN", None)
+CSRF_COOKIE_NAME = "metax_csrftoken"
 
 # CORS header settings for django-cors-headers
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", [])
 CORS_ALLOW_CREDENTIALS = env.bool("CORS_ALLOW_CREDENTIALS", False)
+CORS_EXPOSE_HEADERS = ("retry-after",)
 
 REST_KNOX = {
     "AUTH_HEADER_PREFIX": "Bearer",
