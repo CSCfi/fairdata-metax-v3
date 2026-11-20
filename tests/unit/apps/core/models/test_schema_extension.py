@@ -1,8 +1,9 @@
 import pytest
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 
 from apps.core import factories
-from apps.core.models import SchemaExtension
+from apps.core.models import SchemaExtension, SchemaExtensionFieldValue
 
 pytestmark = pytest.mark.django_db
 
@@ -42,3 +43,24 @@ def test_get_active_does_not_return_other_group():
     result = SchemaExtension.get_active_for_group("test-group")
 
     assert result is None
+
+
+def test_hard_delete_blocked_when_field_values_exist():
+    """Django's PROTECT FK on SchemaExtensionFieldValue.schema_extension prevents hard delete."""
+    schema = factories.SchemaExtensionFactory(
+        schema_group="test-group",
+        schema_json={
+            "type": "object",
+            "properties": {"text_field": {"type": "string"}},
+        },
+    )
+    dataset = factories.DatasetFactory(
+        schema_extension=schema,
+        schema_extension_data={"text_field": "value"},
+    )
+    SchemaExtensionFieldValue.objects.sync_for_dataset(dataset)
+
+    with pytest.raises(ProtectedError):
+        schema.delete(soft=False)
+
+    assert SchemaExtension.all_objects.filter(id=schema.id).exists()

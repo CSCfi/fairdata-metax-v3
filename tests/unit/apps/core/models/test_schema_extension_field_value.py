@@ -24,7 +24,7 @@ def schema_extension():
 
 @pytest.fixture
 def dataset_with_schema_extension(schema_extension):
-    return factories.DatasetFactory(
+    return factories.PublishedDatasetFactory(
         schema_extension=schema_extension,
         schema_extension_data={
             "text_field": "hello",
@@ -74,3 +74,54 @@ def test_sync_replaces_existing_rows(dataset_with_schema_extension):
     rows = SchemaExtensionFieldValue.objects.filter(dataset=dataset_with_schema_extension)
     assert rows.count() == 1
     assert rows.get().value_text == "updated"
+
+
+def test_eav_rows_remain_after_soft_delete(dataset_with_schema_extension):
+    """Soft-deleting a dataset does not remove its EAV rows."""
+    SchemaExtensionFieldValue.objects.sync_for_dataset(dataset_with_schema_extension)
+    dataset_pk = dataset_with_schema_extension.pk
+    assert SchemaExtensionFieldValue.objects.filter(dataset_id=dataset_pk).count() == 5
+
+    dataset_with_schema_extension.delete()
+
+    assert SchemaExtensionFieldValue.objects.filter(dataset_id=dataset_pk).count() == 5
+
+
+def test_eav_rows_cascade_deleted_on_hard_delete(dataset_with_schema_extension):
+    """Hard-deleting a dataset removes its EAV rows via CASCADE."""
+    SchemaExtensionFieldValue.objects.sync_for_dataset(dataset_with_schema_extension)
+    dataset_pk = dataset_with_schema_extension.pk
+    assert SchemaExtensionFieldValue.objects.filter(dataset_id=dataset_pk).count() == 5
+
+    dataset_with_schema_extension.delete(soft=False)
+
+    assert SchemaExtensionFieldValue.objects.filter(dataset_id=dataset_pk).count() == 0
+
+
+def test_sync_array_field_creates_one_row_per_value():
+    """sync_for_dataset creates one EAV row per element when the field type is array."""
+    schema = factories.SchemaExtensionFactory(
+        schema_json={
+            "type": "object",
+            "properties": {
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+            },
+        }
+    )
+    dataset = factories.PublishedDatasetFactory(
+        schema_extension=schema,
+        schema_extension_data={"tags": ["alpha", "beta"]},
+    )
+    SchemaExtensionFieldValue.objects.sync_for_dataset(dataset)
+
+    rows = list(
+        SchemaExtensionFieldValue.objects.filter(dataset=dataset).order_by("value_text")
+    )
+    assert len(rows) == 2
+    assert rows[0].field_name == "tags"
+    assert rows[0].value_text == "alpha"
+    assert rows[1].field_name == "tags"
+    assert rows[1].value_text == "beta"

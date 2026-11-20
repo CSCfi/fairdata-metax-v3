@@ -50,6 +50,7 @@ def aggregate_queryset(queryset, request):
     else:
         for facet in facet_query_params.keys():
             filters |= Q(key=facet)
+        filters |= Q(key__startswith="schema_extension.")
 
     entries = (
         DatasetIndexEntry.objects.filter(datasets__in=dataset_ids, language=language)
@@ -126,7 +127,8 @@ def aggregate_queryset(queryset, request):
     #   ?keyword="cat, domestic","dog"
     existing_aggregate_query_params: dict[str, list[str]] = {}
     for query_param_key in request.query_params.keys():
-        if query_param_key in facet_query_params.values():
+        if query_param_key in facet_query_params.values() \
+                or query_param_key.startswith("facet_schema_extension__"):
             raw_values: list[str] = request.query_params.getlist(query_param_key)
             values: list[str] = []
             for value in raw_values:
@@ -183,5 +185,34 @@ def aggregate_queryset(queryset, request):
                 "query_parameter": query_parameter,
                 "hits": hits,
             }
+
+        schema_extension_facets = {}  # key → query_param
+        for key in result:
+            if not key.startswith("schema_extension."):
+                continue
+            parts = key.split(".", 2)
+            if len(parts) == 3:
+                _, schema_group, field_name = parts
+                schema_extension_facets[key] = f"facet_schema_extension__{schema_group}__{field_name}"
+
+        for query_param in existing_aggregate_query_params:
+            if not query_param.startswith("facet_schema_extension__"):
+                continue
+            parts = query_param.split("__")
+            if len(parts) == 3:
+                _, schema_group, field_name = parts
+                schema_extension_facets.setdefault(
+                    f"schema_extension.{schema_group}.{field_name}", query_param
+                )
+
+        additional_metadata = {}
+        for key, query_param in schema_extension_facets.items():
+            hits = get_hits(key)
+            if query_param in existing_aggregate_query_params and not hits:
+                hits = [{"value": {language: v}, "count": 0} for v in existing_aggregate_query_params[query_param]]
+            additional_metadata[key] = {"query_parameter": query_param, "hits": hits}
+
+        if additional_metadata:
+            facets_response["additional_metadata"] = additional_metadata
 
         return facets_response

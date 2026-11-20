@@ -1,7 +1,5 @@
-from django.shortcuts import get_object_or_404
-
 from django_filters import rest_framework as filters
-from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 
 from apps.common.views import CommonModelViewSet
 from apps.common.serializers import IncludeRemovedQueryParamsSerializer
@@ -19,10 +17,6 @@ class SchemaExtensionFilter(filters.FilterSet):
 
 
 class SchemaExtensionViewSet(CommonModelViewSet):
-    """
-    Minimal Schema Extension API (read-only for now).
-    """
-
     queryset = SchemaExtension.objects.all()
     queryset_include_removed = SchemaExtension.all_objects.all()
 
@@ -43,3 +37,11 @@ class SchemaExtensionViewSet(CommonModelViewSet):
         if self.query_params.get("include_removed"):
             queryset = self.queryset_include_removed
         return queryset
+
+    def perform_destroy(self, instance):
+        from apps.core.models import Dataset
+        if Dataset.objects.filter(schema_extension=instance).exists():
+            raise ValidationError(
+                {"detail": "Cannot delete a SchemaExtension that is currently referenced by one or more datasets."}
+            )
+        super().perform_destroy(instance)

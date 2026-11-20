@@ -1,3 +1,4 @@
+import datetime
 import logging
 import operator
 from functools import reduce
@@ -18,7 +19,7 @@ from rest_framework_gis.filters import GeometryFilter
 from watson import search
 
 from apps.common.filters import MultipleCharField, MultipleCharFilter, VerboseChoiceFilter
-from apps.common.helpers import is_valid_uuid
+from apps.common.helpers import is_valid_uuid, parse_csv_string
 from apps.core.models.access_rights import REMSApprovalType
 from apps.core.models.catalog_record import Dataset
 from apps.core.models.concepts import AccessType, Spatial
@@ -574,11 +575,138 @@ class DatasetFilter(filters.FilterSet):
 
         return queryset.exclude(non_admin_roles).distinct()
 
+    def _cast_eav_value(self, raw_val, field_type, field_format, schema_group, field_name):
+        """Cast a string query param value to the correct Entity-Attribute-Value (EAV) column and Python type."""
+        param_name = f"schema_extension__{schema_group}__{field_name}"
+        try:
+            if field_type == "integer":
+                return "value_int", int(raw_val)
+            elif field_type == "number":
+                return "value_float", float(raw_val)
+            elif field_type == "boolean":
+                if raw_val.lower() == "true":
+                    return "value_bool", True
+                elif raw_val.lower() == "false":
+                    return "value_bool", False
+                else:
+                    raise ValueError
+            elif field_type == "string" and field_format == "date":
+                return "value_date", datetime.date.fromisoformat(raw_val)
+            else:
+                return "value_text", raw_val
+        except (ValueError, TypeError):
+            raise ValidationError(
+                {param_name: f"Invalid value '{raw_val}' for field of type '{field_type}'."}
+            )
+
+    def _parse_schema_extension_filter_params(self, prefix):
+        """Parse and validate schema extension filter params with the given prefix.
+
+        Yields (schema_group, field_name, value_groups, schema) for each matching param.
+        value_groups is a list of OR-value lists; the outer list represents AND conditions
+        from repeated params. Raises 400 for malformed params or unknown schema_group.
+        """
+        from apps.core.models import SchemaExtension
+
+        if not self.request:
+            return
+
+        for param in self.request.GET:
+            if not param.startswith(prefix):
+                continue
+            parts = param.split("__")
+            if len(parts) != 3:
+                raise ValidationError(
+                    {param: f"Invalid format. Expected: {prefix}{{schema_group}}__{{field_name}}"}
+                )
+            _, schema_group, field_name = parts
+            schema = SchemaExtension.get_active_for_group(schema_group)
+            if schema is None:
+                raise ValidationError(
+                    {param: f"No active SchemaExtension found for schema_group '{schema_group}'."}
+                )
+            value_groups = [
+                [v.strip() for v in parse_csv_string(raw) if v.strip()]
+                for raw in self.request.GET.getlist(param)
+            ]
+            yield schema_group, field_name, value_groups, schema
+
+    def _filter_schema_extension_typed(self, queryset):
+        """Filter datasets by schema extension field values via the typed EAV table.
+
+        Query param: schema_extension__{schema_group}__{field_name}=value
+        Comma-separated values within one param are OR'd.
+        Multiple occurrences of the same param are AND'd.
+        Raises 400 for unknown schema_group, unknown field_name, or uncastable value.
+        """
+        from apps.core.models import SchemaExtensionFieldValue
+
+        for schema_group, field_name, value_groups, schema in \
+                self._parse_schema_extension_filter_params("schema_extension__"):
+            properties = schema.schema_json.get("properties", {})
+            if field_name not in properties:
+                raise ValidationError(
+                    {
+                        f"schema_extension__{schema_group}__{field_name}": (
+                            f"Field '{field_name}' is not defined in schema group '{schema_group}'."
+                        )
+                    }
+                )
+            field_schema = properties[field_name]
+            field_type = field_schema.get("type")
+            field_format = field_schema.get("format")
+
+            for value_group in value_groups:
+                union = Q()
+                for raw_val in value_group:
+                    value_col, cast_val = self._cast_eav_value(
+                        raw_val, field_type, field_format, schema_group, field_name
+                    )
+                    union |= Q(**{value_col: cast_val})
+                if union:
+                    index_query = SchemaExtensionFieldValue.objects.filter(
+                        dataset_id=OuterRef("id"),
+                        schema_extension__schema_group=schema_group,
+                        field_name=field_name,
+                    ).filter(union)
+                    queryset = queryset.filter(Exists(index_query))
+
+        return queryset
+
+    def _filter_schema_extension_facets(self, queryset):
+        """Filter datasets by schema extension field values via DatasetIndexEntry.
+
+        Query param: facet_schema_extension__{schema_group}__{field_name}=value
+        Comma-separated values within one param are OR'd.
+        Multiple occurrences of the same param are AND'd.
+        Raises 400 for unknown schema_group.
+        """
+        through_model = Dataset._meta.get_field("index_entries").through
+        lang_filter = Q()
+        if self.request and (lang := self.request.GET.get("filter_language")):
+            lang_filter = Q(datasetindexentry__language=lang)
+
+        for schema_group, field_name, value_groups, _ in \
+                self._parse_schema_extension_filter_params("facet_schema_extension__"):
+            key = f"schema_extension.{schema_group}.{field_name}"
+            for value_group in value_groups:
+                union = Q()
+                for val in value_group:
+                    union |= Q(lang_filter, datasetindexentry__key=key, datasetindexentry__value=val)
+                if union:
+                    queryset = queryset.filter(
+                        Exists(through_model.objects.filter(dataset_id=OuterRef("id")).filter(union))
+                    )
+
+        return queryset
+
     def filter_queryset(self, queryset):
         # Use "etsin" as the default publishing channel filter value
         if not self.form.cleaned_data["publishing_channels"]:
             self.form.cleaned_data["publishing_channels"] = "default"
         queryset = self.filter_temporals(queryset)
+        queryset = self._filter_schema_extension_typed(queryset)
+        queryset = self._filter_schema_extension_facets(queryset)
         return super().filter_queryset(queryset)
 
     def filter_temporals(self, queryset):

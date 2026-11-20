@@ -117,6 +117,23 @@ class DatasetIndexEntryManager(models.Manager):
         labels = dataset.projects.values_list(coalesce_translation("title", language), flat=True)
         return [EntryTuple(language, "project", label) for label in labels if label]
 
+    def _get_schema_extension_fields(self, dataset: "Dataset", language: str) -> List[EntryTuple]:
+        schema = dataset.schema_extension
+        data = dataset.schema_extension_data
+        if not schema or not data:
+            return []
+        entries = []
+        for field_name, value in data.items():
+            key = f"schema_extension.{schema.schema_group}.{field_name}"
+            values = value if isinstance(value, list) else [value]
+            for v in values:
+                entries.append(EntryTuple(
+                    language,
+                    key,
+                    str(v).lower() if isinstance(v, bool) else str(v),
+                ))
+        return entries
+
     def _get_data_services(self, dataset: "Dataset", language: str) -> List[EntryTuple]:
         labels = (
             dataset.remote_resources.filter(data_service__isnull=False)
@@ -156,6 +173,7 @@ class DatasetIndexEntryManager(models.Manager):
             entries.update(self._get_file_types(dataset, language))
             entries.update(self._get_projects(dataset, language))
             entries.update(self._get_data_services(dataset, language))
+            entries.update(self._get_schema_extension_fields(dataset, language))
 
         if not entries:
             dataset.index_entries.clear()

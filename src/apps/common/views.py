@@ -135,6 +135,14 @@ class QueryParamsMixin(viewsets.ViewSet):
         """Return True if returning nulls is enabled."""
         return self.common_query_params["include_nulls"]
 
+    def get_dynamic_supported_params(self) -> set:
+        """Return supported query param names that can't be declared statically in base_filters.
+
+        Override in subclasses to allow dynamic query params whose names depend on
+        runtime state (e.g. schema group and field names from a database-backed schema).
+        """
+        return set()
+
     def validate_query_params(self):
         """Validate query parameters for current action, assign to self.query_params."""
         params = {}
@@ -157,6 +165,8 @@ class QueryParamsMixin(viewsets.ViewSet):
             # Requires paginator to declare its params in 'params' attribute
             if paginator := getattr(self, "paginator", None):
                 supported_params.update(paginator.params)
+
+        supported_params.update(self.get_dynamic_supported_params())
 
         # Disallow unknown query params in strict mode
         if self.strict:

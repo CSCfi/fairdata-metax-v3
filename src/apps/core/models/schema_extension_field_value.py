@@ -16,24 +16,34 @@ class SchemaExtensionFieldValueManager(models.Manager):
             for field_name, value in data.items():
                 field_schema = properties.get(field_name, {})
                 field_type = field_schema.get("type")
-                field_format = field_schema.get("format")
 
-                row = SchemaExtensionFieldValue(
-                    dataset=dataset,
-                    schema_extension=schema,
-                    field_name=field_name,
-                )
-                if field_type == "integer":
-                    row.value_int = value
-                elif field_type == "number":
-                    row.value_float = value
-                elif field_type == "boolean":
-                    row.value_bool = value
-                elif field_type == "string" and field_format == "date":
-                    row.value_date = value
-                else:  # string, enum (no type), or unknown
-                    row.value_text = value
-                rows.append(row)
+                if field_type == "array":
+                    item_schema = field_schema.get("items", {})
+                    effective_type = item_schema.get("type")
+                    effective_format = item_schema.get("format")
+                    values = value
+                else:
+                    effective_type = field_type
+                    effective_format = field_schema.get("format")
+                    values = [value]
+
+                for v in values:
+                    row = SchemaExtensionFieldValue(
+                        dataset=dataset,
+                        schema_extension=schema,
+                        field_name=field_name,
+                    )
+                    if effective_type == "integer":
+                        row.value_int = v
+                    elif effective_type == "number":
+                        row.value_float = v
+                    elif effective_type == "boolean":
+                        row.value_bool = v
+                    elif effective_type == "string" and effective_format == "date":
+                        row.value_date = v
+                    else:  # string, enum (no type), array items of unknown type, or unknown
+                        row.value_text = v
+                    rows.append(row)
 
             self.bulk_create(rows)
 

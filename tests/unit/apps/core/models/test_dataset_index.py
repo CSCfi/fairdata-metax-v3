@@ -4,6 +4,7 @@ from apps.core import factories
 from apps.core.models.catalog_record.dataset_index import EntryTuple
 from apps.core.models import (
     AccessType,
+    DatasetIndexEntry,
     FieldOfScience,
     ResearchInfra,
     FileSetFileMetadata,
@@ -123,3 +124,31 @@ def test_dataset_update_index_for_no_facets():
     dataset = factories.DatasetFactory(data_catalog=None, access_rights=None)
     tuples = EntryTuple.from_entries(dataset.update_index())
     assert tuples == [], f"Expected no entries, got {tuples=}"
+
+
+def test_index_links_remain_after_soft_delete():
+    """Soft-deleting a dataset leaves its index entry M2M links intact."""
+    dataset = factories.PublishedDatasetFactory()
+    dataset.update_index()
+    assert dataset.index_entries.count() > 0
+
+    dataset.delete()
+
+    assert dataset.index_entries.count() > 0
+
+
+def test_index_links_removed_on_hard_delete():
+    """Hard-deleting a dataset removes its index entry M2M links.
+
+    The DatasetIndexEntry rows themselves remain as orphans — they are
+    cleaned up separately by the index_datasets management command.
+    """
+    dataset = factories.PublishedDatasetFactory()
+    dataset.update_index()
+    entry_ids = list(dataset.index_entries.values_list("id", flat=True))
+    assert entry_ids
+
+    dataset.delete(soft=False)
+
+    orphaned = DatasetIndexEntry.objects.filter(id__in=entry_ids, datasets__isnull=True)
+    assert orphaned.count() == len(entry_ids)

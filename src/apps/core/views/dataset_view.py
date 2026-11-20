@@ -153,6 +153,12 @@ class DatasetViewSet(CommonModelViewSet):
     filterset_class = DatasetFilter
     http_method_names = ["get", "post", "put", "patch", "delete", "options", "head"]
 
+    def get_dynamic_supported_params(self) -> set:
+        return {
+            p for p in self.request.query_params
+            if p.startswith(("schema_extension__", "facet_schema_extension__"))
+        }
+
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)
         if self.query_params.get("latest_versions"):
