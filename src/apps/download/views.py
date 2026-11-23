@@ -11,13 +11,14 @@ from django.http import Http404
 from django.utils import timezone
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import exceptions, serializers
-from rest_framework.decorators import action
+from rest_framework.decorators import action, throttle_scope
 from rest_framework.generics import get_object_or_404
 from rest_framework.views import APIView, PermissionDenied, Response
 from rest_framework.viewsets import ViewSet
 
 from apps.common.exceptions import ServiceUnavailableError
 from apps.common.helpers import is_valid_uuid
+from apps.common.throttling import ActionScopedRateThrottle
 from apps.core.models.catalog_record.dataset import Dataset
 from apps.core.permissions import DatasetAccessPolicy
 from apps.download.models import Share
@@ -26,6 +27,7 @@ from apps.download.serializers import (
     AuthorizationResponseSerializer,
 )
 from apps.download.sessions import DownloadSession
+from apps.download.throttling import PowSessionRateThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -210,8 +212,10 @@ CHALLENGE_TIMEOUT = 5 * 60  # Challenge expiration time in seconds
 
 
 class DownloadChallengeViewSet(ViewSet):
+    throttle_classes = [PowSessionRateThrottle]
 
     @action(methods=["post"], detail=False, url_path="create")
+    @throttle_scope("download_create_challenge")
     def create_challenge(self, request):
         if not settings.DOWNLOAD_ALTCHA_HMAC_SECRET:
             return Response("Challenges are not enabled", status=503)

@@ -264,7 +264,12 @@ REST_FRAMEWORK = {
     ],
     "DATETIME_FORMAT": "%Y-%m-%dT%H:%M:%SZ",
     "LIST_SERIALIZER_ERRORS_AS_DICT": False,
+    "DEFAULT_THROTTLE_RATES": {
+        "download_create_challenge": env.str("DOWNLOAD_POW_RATE", "") or None,
+    },
 }
+
+
 ENABLE_DRF_TOKEN_AUTH = env.bool("ENABLE_DRF_TOKEN_AUTH", False)
 if ENABLE_DRF_TOKEN_AUTH:
     INSTALLED_APPS = INSTALLED_APPS + ["rest_framework.authtoken"]

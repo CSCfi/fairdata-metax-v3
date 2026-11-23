@@ -1,10 +1,11 @@
 from datetime import timedelta
-
-from django.utils import timezone
 import pytest
 from altcha import Challenge, Payload, solve_challenge
+from django.test import override_settings
+from django.utils import timezone
 
 from apps.download.sessions import PowSession
+from apps.download.throttling import PowSessionRateThrottle
 
 
 @pytest.mark.django_db
@@ -136,3 +137,38 @@ def test_download_challenge_session_mismatch(client):
     )
     assert resp.status_code == 403, resp.data
     assert "session mismatch" in resp.text
+
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+@pytest.mark.django_db
+def test_download_challenge_rate_limit(client, settings, monkeypatch):
+    settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["download_create_challenge"] = "3/min"
+
+    # Fake the timer used by the rate limiter
+    faketime: int = 0  # seconds
+    monkeypatch.setattr(PowSessionRateThrottle, "timer", lambda *args: faketime)
+
+    # Allow 3 requests/minute
+    faketime = 0
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200, resp.data
+    faketime = 10
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200, resp.data
+    faketime = 20
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200, resp.data
+    faketime = 30
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 429, resp.data
+    assert int(resp.headers["Retry-After"]) > 0
+
+    # 1 minute passed from first request, allow 1 more
+    faketime = 60
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200, resp.data
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 429, resp.data
+    assert int(resp.headers["Retry-After"]) > 0

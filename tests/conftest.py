@@ -1144,6 +1144,10 @@ def tweaked_settings(settings):
     settings.DOWNLOAD_ALTCHA_CHALLENGE_COST = 500
     settings.DOWNLOAD_POW_MIN_SESSION_AGE = 0
 
+    settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
+        "download_create_challenge": None,
+    }
+
     settings.LDAP_HOST = "test.ldap.com"
     settings.LDAP_PORT = 636
     settings.LDAP_BIND_DN = "cn=admin,dc=test,dc=com"
@@ -1154,7 +1158,6 @@ def tweaked_settings(settings):
     settings.ROR_DOWNLOAD_DIR = "."
     settings.ZENODO_CONCEPT_RECORD_ID = "6347574"
     settings.ZENODO_ACCESS_TOKEN = ""
-
 
 
 @pytest.fixture
