@@ -1,5 +1,5 @@
 import uuid
-from django.test import override_settings
+
 import pytest
 from django.conf import settings
 from django.core import mail

@@ -3,6 +3,7 @@ from django.contrib.auth.models import Group
 from django.test import Client
 
 from apps.core import factories
+from apps.core.models.catalog_record.dataset import Dataset
 from apps.rems.rems_service import REMSService
 from apps.users.models import MetaxUser
 
@@ -276,3 +277,31 @@ def test_rems_applications_close_approved(
     # Existing entitlement should be ended
     assert len(mock_rems.entities["entitlement"]["test_user"]) == 1
     assert mock_rems.entities["entitlement"]["test_user"][1]["end"] is not None
+
+
+def test_list_rems_applications_delete(
+    mock_rems,
+    user_client,
+    user2_client,
+    handler_client,
+    manual_rems_application,
+    automatic_rems_application,
+):
+    """Applications for deleted datasets should not be visible."""
+    res = user_client.get("/v3/rems/applications")
+    assert res.status_code == 200
+    assert len(res.data) == 2
+
+    dataset = Dataset.objects.filter(access_rights__rems_approval_type="manual")
+    dataset.delete()
+
+    res = handler_client.get("/v3/rems/applications")
+    assert res.status_code == 200
+    assert len(res.data) == 1
+
+    dataset = Dataset.objects.filter(access_rights__rems_approval_type="automatic")
+    dataset.delete()
+
+    res = user2_client.get("/v3/rems/applications")
+    assert res.status_code == 200
+    assert len(res.data) == 0

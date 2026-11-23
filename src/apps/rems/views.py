@@ -1,8 +1,8 @@
 from django.conf import settings
+from drf_yasg.utils import swagger_auto_schema
 from rest_framework import exceptions, serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from drf_yasg.utils import swagger_auto_schema
 
 from apps.common.serializers.fields import CommaSeparatedListField
 from apps.common.views import CommonViewSet

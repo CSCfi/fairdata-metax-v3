@@ -1,17 +1,20 @@
 import logging
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, List, Optional
+from uuid import UUID
 
-from typing import TYPE_CHECKING, Iterable, List, Optional
 from django.conf import settings
-from django.db import models, transaction
-from django.utils import timezone
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import models, transaction
+from django.db.models import Q
+from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.common.helpers import format_exception, single_translation
 from apps.common.locks import lock_rems_publish
 from apps.common.tasks import run_task
-from apps.rems.events import Event
 from apps.rems.email import send_emails_for_event
+from apps.rems.events import Event
 from apps.rems.form_builder import REMSFormBuilder, REMSTextField
 from apps.rems.models import (
     EntityType,
@@ -25,10 +28,14 @@ from apps.rems.models import (
     REMSWorkflow,
 )
 from apps.rems.rems_session import REMSError, REMSSession
-from apps.rems.types import ApplicationBase, ApplicationCounts, ApplicationLicenseData, LicenseType
 from apps.rems.signals import entitlement_ended
+from apps.rems.types import (
+    ApplicationBase,
+    ApplicationCounts,
+    ApplicationLicenseData,
+    LicenseType,
+)
 from apps.users.models import AdminOrganization, MetaxUser
-
 
 if TYPE_CHECKING:
     from apps.core.models import Dataset, DatasetLicense
@@ -36,6 +43,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+not_removed: Q = Q(removed__isnull=True)
 
 
 class REMSOperation(models.TextChoices):
@@ -934,23 +942,59 @@ class REMSService:
         return data
 
     def filter_applications(
-        self, applications: List[dict], roles: Iterable | None = None
-    ) -> List[dict]:
-        """Filter applications belonging to this Metax instance, determined by prefix."""
+        self,
+        applications: list[dict],
+        roles: Iterable | None = None,
+        dataset_filter: Q | None = not_removed,
+    ) -> list[dict]:
+        """Filter applications belonging to datasets in this Metax instance.
+
+        Applications have to match the following conditions:
+        - Ext-id of all resources in application matches REMS_RESOURCE_PREFIX
+        - All ext-ids match a dataset. By default, only non-removed datasets are matched.
+        - When roles is provided, only applications with at least one matching role are returned.
+        """
+        from apps.core.models import Dataset
+
         matching_applications = []
         prefix = f"{settings.REMS_RESOURCE_PREFIX}:"
+
+        # List of application dicts and their associated dataset ids
+        applications_with_dataset_ids: list[tuple[dict, set[UUID]]] = []
+        all_dataset_ids: set[UUID] = set()
+
         for application in applications:
             resources = application.get("application/resources", [])
             if len(resources) == 0:
                 continue
-            if not all(res["resource/ext-id"].startswith(prefix) for res in resources):
+
+            ext_ids = [res["resource/ext-id"] for res in resources]
+            if not all(ext_id.startswith(prefix) for ext_id in ext_ids):
                 continue
+
             # Filter by role
             if roles is not None and set(roles).isdisjoint(
                 application.get("application/roles", [])
             ):
                 continue
-            matching_applications.append(application)
+
+            # Determine dataset ids from ext-ids
+            try:
+                dataset_ids = {UUID(ext_id[len(prefix) :]) for ext_id in ext_ids}
+                all_dataset_ids.update(dataset_ids)
+                applications_with_dataset_ids.append((application, dataset_ids))
+            except Exception as e:
+                logger.error(f"Failed to convert ext-ids to UUIDs {e}")
+
+        # Get applications that match a dataset
+        datasets = Dataset.all_objects.filter(id__in=all_dataset_ids)
+        if dataset_filter:
+            datasets = datasets.filter(dataset_filter)
+        matching_datasets = set(datasets.values_list("id", flat=True))
+        for application, dataset_ids in applications_with_dataset_ids:
+            if dataset_ids.issubset(matching_datasets):
+                matching_applications.append(application)
+
         return matching_applications
 
     def get_applications_for_dataset(self, dataset: "Dataset", include_all=False) -> List[dict]:
