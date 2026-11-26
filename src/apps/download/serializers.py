@@ -22,6 +22,7 @@ class AuthorizationBodySerializer(serializers.Serializer):
     scope = ScopeField(
         default="", allow_blank=True, help_text="Path to download. Can be directory or file."
     )
+    challenge = serializers.DictField(default=None, allow_null=True)
 
 
 class AuthorizationResponseSerializer(serializers.Serializer):

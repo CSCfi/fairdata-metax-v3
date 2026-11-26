@@ -4,6 +4,8 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from altcha import Challenge, Payload, solve_challenge
+from django.test import override_settings
 from django.test.client import Client
 from django.utils import timezone
 
@@ -356,3 +358,65 @@ def test_authorize_revoked(client, mock_shares, dataset_with_files):
     request_data = mock.last_request.json()
     assert "access_id" not in request_data
     assert "access_token" not in request_data
+
+
+def test_authorize_challenge(client, mock_shares, dataset_with_files, settings):
+    dataset_with_files.publish()
+    mock_shares.share_dataset(dataset_with_files.id)
+    settings.DOWNLOAD_POW_REQUIRE_CHALLENGE = True
+
+    # Successful challenge
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200
+    challenge = Challenge.from_dict(resp.json())
+    solution = solve_challenge(challenge)
+    payload = {
+        "dataset_id": dataset_with_files.id,
+        "challenge": Payload(challenge=challenge, solution=solution).to_dict(),
+    }
+    resp = client.post("/v3/download/authorize", payload, content_type="application/json")
+    assert resp.status_code == 200
+
+    data = resp.json()
+    assert data["curl"] == "curl info"
+    assert Share.objects.count() == 1
+
+
+# Enable cache so used challenges can be stored
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+    DOWNLOAD_POW_REQUIRE_CHALLENGE=True,
+)
+def test_authorize_challenge_twice(client, mock_shares, dataset_with_files):
+    dataset_with_files.publish()
+    mock_shares.share_dataset(dataset_with_files.id)
+
+    # Successful challenge
+    resp = client.post("/v3/download/challenges/create")
+    assert resp.status_code == 200
+    challenge = Challenge.from_dict(resp.json())
+    solution = solve_challenge(challenge)
+    payload = {
+        "dataset_id": dataset_with_files.id,
+        "challenge": Payload(challenge=challenge, solution=solution).to_dict(),
+    }
+    resp = client.post("/v3/download/authorize", payload, content_type="application/json")
+    assert resp.status_code == 200
+
+    resp = client.post("/v3/download/authorize", payload, content_type="application/json")
+    assert resp.status_code == 403, resp.data
+    assert resp.json()["detail"] == "Challenge already used"
+
+
+def test_authorize_challenge_required(client, mock_shares, dataset_with_files, settings):
+    dataset_with_files.publish()
+    mock_shares.share_dataset(dataset_with_files.id)
+    settings.DOWNLOAD_POW_REQUIRE_CHALLENGE = True
+
+    # Missing payload
+    payload = {
+        "dataset_id": dataset_with_files.id,
+    }
+    resp = client.post("/v3/download/authorize", payload, content_type="application/json")
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["detail"] == "Missing challenge payload"

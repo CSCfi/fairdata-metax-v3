@@ -37,7 +37,7 @@ def test_download_challenge_invalid_signature(client):
         "/v3/download/challenges/verify", data=payload.to_dict(), content_type="application/json"
     )
     assert resp.status_code == 403
-    assert "Invalid signature" in resp.data
+    assert "Invalid signature" in resp.text
 
 
 @pytest.mark.django_db
@@ -54,14 +54,14 @@ def test_download_challenge_invalid_solution(client):
         "/v3/download/challenges/verify", data=payload.to_dict(), content_type="application/json"
     )
     assert resp.status_code == 403
-    assert "Invalid solution" in resp.data
+    assert "Invalid solution" in resp.text
 
 
 @pytest.mark.django_db
 def test_download_challenge_missing_payload(client):
     resp = client.post("/v3/download/challenges/verify", content_type="application/json")
     assert resp.status_code == 400
-    assert "Missing challenge payload" in resp.data
+    assert "Missing challenge payload" in resp.text
 
 
 @pytest.mark.django_db
@@ -70,7 +70,7 @@ def test_download_challenge_invalid_payload(client):
         "/v3/download/challenges/verify", data={"bleh": 1}, content_type="application/json"
     )
     assert resp.status_code == 400
-    assert "Invalid challenge payload" in resp.data
+    assert "Invalid challenge payload" in resp.text
 
 
 @pytest.mark.django_db
@@ -97,20 +97,20 @@ def test_download_challenge_prevent_reuse(client, settings):
         "/v3/download/challenges/verify", data=data, content_type="application/json"
     )
     assert resp.status_code == 403, resp.data
-    assert "Challenge already used" in resp.data
+    assert "Challenge already used" in resp.text
 
 
 @pytest.mark.django_db
 def test_download_challenge_not_enabled(settings, client):
     settings.DOWNLOAD_ALTCHA_HMAC_SECRET = ""
 
-    resp = client.post("/v3/download/challenges/create")
-    assert resp.status_code == 503
-    assert "not enabled" in resp.data
+    resp = client.post("/v3/download/challenges/create", content_type="application/json")
+    assert resp.status_code == 503, resp.data
+    assert "not enabled" in resp.text
 
-    resp = client.post("/v3/download/challenges/verify")
-    assert resp.status_code == 503
-    assert "not enabled" in resp.data
+    resp = client.post("/v3/download/challenges/verify", content_type="application/json")
+    assert resp.status_code == 503, resp.data
+    assert "not enabled" in resp.text
 
 
 @pytest.mark.django_db

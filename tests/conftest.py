@@ -1143,6 +1143,7 @@ def tweaked_settings(settings):
     settings.DOWNLOAD_ALTCHA_HMAC_SECRET = "DOWNLOAD_ALTCHA_SECRET"
     settings.DOWNLOAD_ALTCHA_CHALLENGE_COST = 500
     settings.DOWNLOAD_POW_MIN_SESSION_AGE = 0
+    settings.DOWNLOAD_POW_REQUIRE_CHALLENGE = False
 
     settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
         "download_create_challenge": None,

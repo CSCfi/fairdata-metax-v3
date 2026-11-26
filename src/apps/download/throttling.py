@@ -19,5 +19,9 @@ class PowSessionRateThrottle(ActionScopedRateThrottle):
         return pow_session.id
 
     def wait(self):
+        wait = super().wait()
+        if wait is None:
+            return wait
+
         # Add some extra wait when user is blocked
-        return super().wait() + self.duration / self.num_requests
+        return wait + self.duration / self.num_requests

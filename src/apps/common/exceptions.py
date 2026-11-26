@@ -36,6 +36,7 @@ def exception_handler(exc, context):
 
     return response
 
+
 class ServiceUnavailableError(APIException):
     status_code = 503
     default_detail = "Service temporarily unavailable, try again later."

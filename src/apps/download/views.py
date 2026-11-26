@@ -13,12 +13,11 @@ from drf_yasg.utils import swagger_auto_schema
 from rest_framework import exceptions, serializers
 from rest_framework.decorators import action, throttle_scope
 from rest_framework.generics import get_object_or_404
-from rest_framework.views import APIView, PermissionDenied, Response
+from rest_framework.views import APIView, Response
 from rest_framework.viewsets import ViewSet
 
 from apps.common.exceptions import ServiceUnavailableError
 from apps.common.helpers import is_valid_uuid
-from apps.common.throttling import ActionScopedRateThrottle
 from apps.core.models.catalog_record.dataset import Dataset
 from apps.core.permissions import DatasetAccessPolicy
 from apps.download.models import Share
@@ -26,7 +25,7 @@ from apps.download.serializers import (
     AuthorizationBodySerializer,
     AuthorizationResponseSerializer,
 )
-from apps.download.sessions import DownloadSession
+from apps.download.sessions import DownloadSession, PowSession
 from apps.download.throttling import PowSessionRateThrottle
 
 logger = logging.getLogger(__name__)
@@ -73,7 +72,9 @@ class DatasetDownloadAPIView(APIView):
         if not self.access_policy.query_object_permission(
             user=self.request.user, object=dataset, action="<op:download>"
         ):
-            raise PermissionDenied("You do not have permission to download this dataset")
+            raise exceptions.PermissionDenied(
+                "You do not have permission to download this dataset"
+            )
 
         return dataset
 
@@ -136,6 +137,16 @@ class DownloadAuthorizeView(DatasetDownloadAPIView):
         serializer = AuthorizationBodySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data: dict = serializer.data
+
+        # Check challenge if it is provided or required
+        challenge_data = data["challenge"]
+        if settings.DOWNLOAD_POW_REQUIRE_CHALLENGE or challenge_data:
+            try:
+                pow_session = request.pow_session
+            except Exception as exc:
+                logger.error(f"Error getting pow session, is the middleware installed? {exc!s})")
+                raise
+            DownloadChallengeViewSet.verify_solution(challenge_data, pow_session=pow_session)
 
         dataset = self.check_dataset_permissions(data["dataset_id"])
         self.check_scope(dataset, data["scope"])
@@ -244,25 +255,18 @@ class DownloadChallengeViewSet(ViewSet):
         )
         return Response(challenge.to_dict())
 
-    @action(methods=["post"], detail=False)
-    def verify(self, request):
+    @classmethod
+    def verify_solution(cls, data: dict | None, pow_session: PowSession):
         if not settings.DOWNLOAD_ALTCHA_HMAC_SECRET:
-            return Response("Challenges are not enabled", status=503)
+            raise ServiceUnavailableError("Challenges are not enabled")
 
-        try:
-            pow_session = request.pow_session
-        except Exception as exc:
-            logger.error(f"Error getting pow session, is the middleware installed? {exc!s})")
-            raise
-
-        data = request.data
         if not data:
-            return Response("Missing challenge payload", status=400)
+            raise exceptions.ParseError("Missing challenge payload")
         try:
-            payload = Payload.from_dict(request.data)
+            payload = Payload.from_dict(data)
         except Exception as err:
             logger.warning(f"Parsing challenge payload failed: {err}")
-            return Response("Invalid challenge payload", status=400)
+            raise exceptions.ParseError("Invalid challenge payload")
 
         try:
             result = verify_solution(
@@ -271,17 +275,17 @@ class DownloadChallengeViewSet(ViewSet):
             )
         except Exception as err:
             logger.warning(f"Challenge verification failed: {err}")
-            return Response("Verifying challenge failed", status=403)
+            raise exceptions.PermissionDenied("Verifying challenge failed")
 
         nonce = payload.challenge.parameters.nonce
         if cache.get(f"challenge:{nonce}"):
             logger.warning("Challenge already used")
-            return Response("Challenge already used", status=403)
+            raise exceptions.PermissionDenied("Challenge already used")
 
         session = payload.challenge.parameters.data.get("session")
         if session != pow_session.id:
             logger.warning("Challenge session mismatch")
-            return Response("Challenge session mismatch", status=403)
+            raise exceptions.PermissionDenied("Challenge session mismatch")
 
         if not result.verified:
             if result.expired:
@@ -293,9 +297,19 @@ class DownloadChallengeViewSet(ViewSet):
             else:
                 error = "Verifying challenge failed"
             logger.warning(f"Challenge verification failed: {error}")
-            return Response(error, status=403)
+            raise exceptions.PermissionDenied(error)
 
         # Mark challenge as used. Timeout should be at least until the challenge expires.
         cache.set(f"challenge:{nonce}", 1, timeout=CHALLENGE_TIMEOUT)
+
+    @action(methods=["post"], detail=False)
+    def verify(self, request):
+        try:
+            pow_session = request.pow_session
+        except Exception as exc:
+            logger.error(f"Error getting pow session, is the middleware installed? {exc!s})")
+            raise
+
+        self.verify_solution(request.data, pow_session=pow_session)
 
         return Response("ok")
