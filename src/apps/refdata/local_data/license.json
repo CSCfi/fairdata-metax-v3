@@ -321,6 +321,14 @@
 		]
 	},
 	{
+		"id": "GNU-GPL-v3",
+		"label": {
+			"en": "GNU General Public License v3.0 or later",
+			"fi": "GNU General Public License v3.0 (tai uudempi)"
+		},
+		"uri": "http://uri.suomi.fi/codelist/fairdata/license/code/GNU-GPL-v3"
+	},
+	{
 		"id": "other",
 		"label": {
 			"fi": "Muu",
