@@ -830,11 +830,8 @@ class Dataset(AbstractParent, V2DatasetMixin, CatalogRecord):
         """Create preservation dataset version to PAS catalog and add related links."""
         logger.info(f"Creating new PAS dataset version of dataset {self.id}")
 
-        if (
-            not self.preservation
-            or self.preservation.state <= self.preservation.PreservationState.NONE
-        ):
-            raise ValidationError({"detail": "Dataset is not in preservation."})
+        if not self.preservation or not self.preservation.pas_process_running:
+            raise ValidationError({"detail": "Dataset is not in preservation process."})
 
         if self.preservation.dataset_version:
             raise ValidationError({"detail": "Dataset already has a PAS version."})

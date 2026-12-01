@@ -97,6 +97,7 @@ def test_project_statistics_ida_and_pas_dataset(
             "state": 0,
             "description": {"en": "Test preservation description"},
             "reason_description": "Test preservation reason description",
+            "pas_process_running": True,
         }
     }
 
@@ -507,6 +508,7 @@ def test_organization_statistics_ida_and_pas_dataset(
             "state": 0,
             "description": {"en": "Test preservation description"},
             "reason_description": "Test preservation reason description",
+            "pas_process_running": True,
         }
     }
 

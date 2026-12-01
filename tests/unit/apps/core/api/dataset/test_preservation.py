@@ -16,6 +16,7 @@ def preservation_dataset_json(dataset_a_json, contract_a):
             "status_label": "has_been_reset",
             "description": {"en": "Test preservation description"},
             "reason_description": "Test preservation reason description",
+            "pas_process_running": True,
         },
     }
     return dataset
@@ -181,7 +182,7 @@ def test_update_dataset_preservation_status_label(admin_client, preservation_dat
     resp = admin_client.patch(
         f"/v3/datasets/{preservation_dataset['id']}/preservation",
         {"status_label": "waiting_for_user_input"},
-        content_type="application/json"
+        content_type="application/json",
     )
     assert resp.status_code == 200
     assert resp.json()["status_label"] == "waiting_for_user_input"
@@ -256,11 +257,10 @@ def test_query_datasets_preservation_status_label(admin_client, preservation_dat
     # No datasets with these preservation status labels
     resp = admin_client.get(
         "/v3/datasets",
-        {"preservation__status_label": "in_digital_preservation,waiting_for_user_input"}
+        {"preservation__status_label": "in_digital_preservation,waiting_for_user_input"},
     )
     assert resp.status_code == 200
     assert resp.json()["count"] == 0
-
 
 
 @pytest.mark.usefixtures("data_catalog", "reference_data")
@@ -517,6 +517,21 @@ def test_create_dataset_preservation_version_twice(
     )
     assert res.status_code == 400, res.data
     assert "already has a PAS version" in res.json()["detail"]
+
+
+def test_create_dataset_preservation_version_not_in_process(
+    pas_client, preservation_dataset_with_fileset, data_catalog_pas
+):
+    origin_id = preservation_dataset_with_fileset["id"]
+    dataset = Dataset.objects.get(id=origin_id)
+    dataset.preservation.pas_process_running = False
+    dataset.preservation.save()
+    res = pas_client.post(
+        f"/v3/datasets/{origin_id}/create-preservation-version",
+        content_type="application/json",
+    )
+    assert res.status_code == 400, res.data
+    assert "not in preservation process" in res.data["detail"]
 
 
 def test_create_dataset_preservation_version_permit_to_restricted(
