@@ -86,7 +86,7 @@ pluggy==1.7.0
 properdocs==1.6.7
 psycopg==3.3.6
 psycopg-binary==3.3.6 ; implementation_name != 'pypy'
-pyasn1==0.6.4
+pyasn1==0.6.5
 pygments==2.21.0
 pyjwt==2.15.1
 pymdown-extensions==11.0.2
