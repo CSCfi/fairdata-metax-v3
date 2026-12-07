@@ -22,7 +22,7 @@ cwcwidth==0.1.12
 datacite==1.4.1
 deepdiff==8.6.2
 distlib==0.4.4
-django==6.0.9
+django==6.0.11
 django-cachalot==2.9.1
 django-cors-headers==4.9.0
 django-debug-toolbar==6.3.0
@@ -54,7 +54,7 @@ execnet==2.1.2
 factory-boy==3.3.3
 faker==40.43.0
 fastuuid==0.14.0
-filelock==4.2.4
+filelock==4.3.3
 ghp-import==2.1.0
 gprof2dot==2025.4.14
 greenlet==3.5.6
