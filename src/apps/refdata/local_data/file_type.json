@@ -6,4 +6,7 @@
  {"id":"sound", "uri":"http://uri.suomi.fi/codelist/fairdata/file_type/code/sound", "label":{"fi":"Ääni","en":"Sound"},"same_as":["http://purl.org/dc/dcmitype/Sound"]},
  {"id":"text", "uri":"http://uri.suomi.fi/codelist/fairdata/file_type/code/text", "label":{"fi":"Teksti","en":"Text"},"same_as":["http://purl.org/dc/dcmitype/Text"]},
  {"id":"binary", "uri":"http://uri.suomi.fi/codelist/fairdata/file_type/code/binary", "label":{"fi":"Binääri","en":"Binary"}},
+ {"id":"service", "uri":"http://uri.suomi.fi/codelist/fairdata/file_type/code/service", "label":{"fi":"Palvelu","en":"Service"}},
+ {"id":"API", "uri":"http://uri.suomi.fi/codelist/fairdata/file_type/code/API", "label":{"fi":"Sovellusrajapinta (API)","en":"Application Programming Interface (API)"}},
+ {"id":"AI_model", "uri":"http://uri.suomi.fi/codelist/fairdata/file_type/code/AI_model", "label":{"fi":"Tekoälymalli","en":"AI Model"}},
  {"id":"other", "uri":"http://uri.suomi.fi/codelist/fairdata/file_type/code/other", "label":{"fi":"Muu","en":"Other"}}]
